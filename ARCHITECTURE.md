@@ -19,4 +19,4 @@ O instalador aponta o executável para uma versão em releases. O rollback alter
 
 ## Integrações futuras
 
-A tradução tem contrato por argumentos e entrada/saída padrão em provider.translation. Outras ferramentas de IA podem usar o mesmo padrão, com confirmação por entrada. Nenhum provedor é configurado por padrão. Uma resposta de IA jamais dispara a execução de comandos.
+A tradução tem contrato por argumentos e entrada/saída padrão em provider.translation. providers.py define as capacidades futuras de diagnóstico, logs, terminal, código, comandos e busca e exige confirmação em cada chamada. Nenhum provedor é configurado por padrão. Uma resposta de IA jamais dispara a execução de comandos.

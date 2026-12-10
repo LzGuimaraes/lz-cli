@@ -1,6 +1,6 @@
 # Instalação
 
-Requisitos da sessão atual: Ubuntu, GNOME, Python do sistema, PyGObject com GTK 3, libwnck, psutil, Pillow e cairo. Áudio usa PipeWire e WirePlumber. O instalador usa Git e systemd de usuário.
+Requisitos da sessão atual: Ubuntu, GNOME, Python do sistema, PyGObject com GTK 3, libwnck, psutil e Pillow. Áudio usa PipeWire e WirePlumber. O instalador usa Git e systemd de usuário.
 
     /usr/bin/python3 scripts/install.py
     ~/.local/bin/basalto status

@@ -84,6 +84,40 @@ def terminate(pid, created):
     audit("SIGTERM", pid=pid)
 
 
+def smart_cache():
+    from gi.repository import Gio, GLib
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        response = bus.call_sync("org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+                                 "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None,
+                                 None, Gio.DBusCallFlags.NONE, 2500, None)
+    except GLib.Error:
+        return []
+    objects, = response.unpack()
+    reports = []
+    for interfaces in objects.values():
+        nvme = interfaces.get("org.freedesktop.UDisks2.NVMe.Controller")
+        ata = interfaces.get("org.freedesktop.UDisks2.Drive.Ata")
+        source = nvme if nvme is not None else ata
+        if not source or not source.get("SmartUpdated"):
+            continue
+        if nvme is not None:
+            warnings = nvme.get("SmartCriticalWarning", [])
+            health = "alertas " + ", ".join(warnings) if warnings else "sem alertas críticos no registro"
+            hours = nvme.get("SmartPowerOnHours")
+        else:
+            health = "falha indicada" if ata.get("SmartFailing") else "sem falha indicada"
+            hours = (ata.get("SmartPowerOnSeconds") or 0) // 3600
+        temperature = source.get("SmartTemperature")
+        details = [health]
+        if temperature and temperature > 250:
+            details.append(f"{temperature - 273.15:.1f} °C")
+        if hours:
+            details.append(f"{hours} h ligado")
+        reports.append(f"SMART {'NVMe' if nvme is not None else 'ATA'} (UDisks): " + " · ".join(details))
+    return reports
+
+
 def doctor():
     import psutil
     stats = metrics()
@@ -101,7 +135,7 @@ def doctor():
             nvme.append(f"{controller.name}: {(controller / 'state').read_text().strip()}")
         except OSError:
             continue
-    smart = []
+    smart = smart_cache()
     if shutil.which("smartctl"):
         for device in (entry for entry in Path("/sys/block").iterdir() if entry.name.startswith("nvme")):
             result = run("smartctl", "-H", f"/dev/{device.name}", check=False)
@@ -120,7 +154,9 @@ def doctor():
     if stats["memory_used"] / stats["memory_total"] > .84:
         recommendations.append("A RAM está sob pressão. Revise os processos com maior consumo antes de fechar aplicativos.")
     if not smart:
-        recommendations.append("A leitura SMART precisa do smartmontools e acesso ao dispositivo. O estado do controlador não mede desgaste.")
+        recommendations.append("O sistema não apresentou dados SMART legíveis. O estado do controlador não mede desgaste.")
+    elif any("alertas " in item and "sem alertas " not in item or "falha indicada" in item and "sem falha" not in item for item in smart):
+        recommendations.append("Os dados SMART incluem um alerta. Priorize o backup e verifique o dispositivo.")
     if platform.freedesktop_os_release().get("VERSION_ID") == "25.04":
         recommendations.append("O Ubuntu 25.04 chegou ao fim do suporte em janeiro de 2026. Planeje uma migração LTS quando decidir atualizar.")
     return {

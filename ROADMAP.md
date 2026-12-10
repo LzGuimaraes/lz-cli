@@ -14,9 +14,21 @@
 | Áudio | PipeWire e WirePlumber. Volume de fluxos ativos, saída preferida, roteamento e perfis por dispositivo |
 | Downloads | Simulação, classificação, duplicados por SHA-256, organização e desfazer. Rotina automática opcional |
 | Sessão | Restauração de geometria, monitor e aplicações reconhecidas. Recuperação do conteúdo interno depende do aplicativo |
-| Diagnóstico | Métricas da máquina. SMART depende de ferramenta e permissão do dispositivo |
+| Diagnóstico | Métricas da máquina e SMART já publicado pelo UDisks. Leitura adicional depende da ferramenta e da permissão do dispositivo |
 | Backups | Snapshots de chaves e arquivos Basalto, importação e exportação JSON e rollback de versão local |
 
 ## Compatibilidade
 
 O Basalto foi projetado para GNOME X11. Painel, CLI, busca, perfis e áudio usam APIs da conta que podem funcionar em Wayland. Gestão de janelas, recorte próprio, clipboard global e cantos requerem X11 nesta versão. A evolução em Wayland depende de APIs do compositor ou portais com consentimento.
+
+## Validação na máquina
+
+- GNOME 48 em X11. Painel conferido em larguras de 1050 e 640 px com memória, CPU e SSD reais.
+- Alt + Espaço abriu a central pelo atalho do GNOME. O resultado de uma expressão de teste foi conferido na interface.
+- F12 abriu o terminal flutuante. A mesma janela foi ocultada e restaurada.
+- Geometria e modo sempre visível foram aplicados a uma janela descartável.
+- Uma seleção X11 isolada verificou texto, imagem, busca e rejeição de credencial de teste.
+- Recorte real X11 abriu o editor GTK. O Tesseract reconheceu uma amostra local em português.
+- PipeWire listou quatro saídas e aceitou ajuste de volume e roteamento de um fluxo silencioso.
+- Busca amostrada por nome em aproximadamente 22 ms. Amostra de métricas em cerca de 130 ms. Os tempos dependem da carga e do conjunto de arquivos.
+- Testes automatizados de cálculo, busca, retenção, filtros, layout, Downloads, recuperação e consentimento estão em tests.

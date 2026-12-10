@@ -7,7 +7,8 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .core import BasaltoError, DATA, config
+from .core import BasaltoError, DATA
+from . import providers
 
 
 OCR_HOME = DATA / "basalto/ocr"
@@ -48,16 +49,7 @@ def ocr(image):
 
 
 def translate_explicitly(text, approved=False):
-    if not approved:
-        raise BasaltoError("Confirme o envio do texto ao provedor configurado.")
-    argv = config()["provider"].get("translation")
-    if not isinstance(argv, list) or not argv or not all(isinstance(item, str) for item in argv):
-        raise BasaltoError("Configure provider.translation com o comando do tradutor local ou remoto.")
-    try:
-        result = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=45, check=True)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise BasaltoError("O provedor configurado não respondeu.") from exc
-    return result.stdout.strip()
+    return providers.request("translation", text, approved=approved)
 
 
 def capture():
@@ -80,40 +72,58 @@ def capture():
     window.move(geom.x, geom.y)
     window.resize(geom.width, geom.height)
     window.set_keep_above(True)
-    drawing = Gtk.DrawingArea()
-    drawing.set_size_request(geom.width, geom.height)
+    drawing = Gtk.EventBox(visible_window=False, above_child=True)
     drawing.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
                        Gdk.EventMask.POINTER_MOTION_MASK)
+    surface = Gtk.Fixed()
+    surface.set_size_request(geom.width, geom.height)
+    surface.put(Gtk.Image.new_from_pixbuf(image), 0, 0)
+    drawing.add(surface)
     window.add(drawing)
     point = []
     accepted = False
 
-    def draw(_widget, cr):
-        Gdk.cairo_set_source_pixbuf(cr, image, 0, 0)
-        cr.paint()
-        cr.set_source_rgba(0, 0, 0, .48)
-        cr.rectangle(0, 0, geom.width, geom.height)
+    shades = []
+    for _ in range(4):
+        shade = Gtk.EventBox()
+        shade.get_style_context().add_class("basalto-shade")
+        surface.put(shade, 0, 0)
+        shades.append(shade)
+    border = Gtk.EventBox(visible_window=True)
+    border.get_style_context().add_class("basalto-selection")
+    surface.put(border, 0, 0)
+
+    def place(widget, x, y, width, height):
+        if width <= 0 or height <= 0:
+            widget.hide()
+            return
+        surface.move(widget, x, y)
+        widget.set_size_request(width, height)
+        widget.show()
+
+    def update_geometry():
         if len(point) == 2:
             x1, y1, x2, y2 = rectangle(point)
-            cr.rectangle(x1, y1, x2 - x1, y2 - y1)
-            import cairo
-            cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
-        cr.fill()
-        if len(point) == 2:
-            cr.set_source_rgb(.47, .83, .81)
-            cr.set_line_width(2)
-            cr.rectangle(x1, y1, x2 - x1, y2 - y1)
-            cr.stroke()
+            x1, x2 = max(0, x1), min(geom.width, x2)
+            y1, y2 = max(0, y1), min(geom.height, y2)
+        else:
+            x1 = x2 = y1 = y2 = 0
+        for shade, area in zip(shades, (
+            (0, 0, geom.width, y1), (0, y2, geom.width, geom.height - y2),
+            (0, y1, x1, y2 - y1), (x2, y1, geom.width - x2, y2 - y1),
+        )):
+            place(shade, *area)
+        place(border, x1, y1, x2 - x1, y2 - y1)
 
     def pressed(widget, event):
         if event.button == 1:
             point[:] = [(event.x, event.y), (event.x, event.y)]
-            widget.queue_draw()
+            update_geometry()
 
     def motion(widget, event):
         if len(point) == 2:
             point[1] = (event.x, event.y)
-            widget.queue_draw()
+            update_geometry()
 
     def released(widget, event):
         nonlocal accepted
@@ -125,6 +135,7 @@ def capture():
         x2, y2 = min(geom.width, x2), min(geom.height, y2)
         if x2 - x1 < 4 or y2 - y1 < 4:
             point.clear()
+            update_geometry()
             return
         cropped = image.new_subpixbuf(x1, y1, x2 - x1, y2 - y1)
         saved, encoded = cropped.save_to_bufferv("png", [], [])
@@ -134,13 +145,13 @@ def capture():
             show_image(Image.open(io.BytesIO(encoded)).convert("RGB"))
             window.destroy()
 
-    drawing.connect("draw", draw)
     drawing.connect("button-press-event", pressed)
     drawing.connect("motion-notify-event", motion)
     drawing.connect("button-release-event", released)
     window.connect("key-press-event", lambda _, event: window.destroy() if event.keyval == Gdk.KEY_Escape else False)
-    window.connect("destroy", lambda *_: Gtk.main_quit() if not accepted else None)
+    window.connect("destroy", lambda *_: Gtk.main_quit() if not accepted and Gtk.main_level() else None)
     window.show_all()
+    update_geometry()
     if window.get_window():
         window.get_window().set_cursor(Gdk.Cursor.new_from_name(display, "crosshair"))
     return window
@@ -154,12 +165,11 @@ def rectangle(points):
 def show_image(image):
     from PIL import ImageDraw
     from .clipboard import clipboard_object
-    from .ui_base import Gdk, GdkPixbuf, Gtk, action, in_background, label
+    from .ui_base import Gdk, GdkPixbuf, GLib, Gtk, action, in_background, label
     window = Gtk.Window(title="Captura Basalto")
     window.set_default_size(min(900, image.width + 30), min(700, image.height + 115))
     window.get_style_context().add_class("basalto")
-    area = Gtk.DrawingArea()
-    area.set_size_request(image.width, image.height)
+    area = Gtk.EventBox(visible_window=False, above_child=True)
     area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
                     Gdk.EventMask.POINTER_MOTION_MASK)
     scrolled = Gtk.ScrolledWindow()
@@ -170,18 +180,13 @@ def show_image(image):
     last = None
 
     def pixbuf():
-        stream = io.BytesIO()
-        painted.save(stream, "PNG")
-        loader = GdkPixbuf.PixbufLoader.new_with_type("png")
-        loader.write(stream.getvalue())
-        loader.close()
-        return loader.get_pixbuf()
+        return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(painted.tobytes()),
+                                              GdkPixbuf.Colorspace.RGB, False, 8,
+                                              painted.width, painted.height, painted.width * 3)
 
     current = pixbuf()
-
-    def draw(_widget, ctx):
-        Gdk.cairo_set_source_pixbuf(ctx, current, 0, 0)
-        ctx.paint()
+    canvas = Gtk.Image.new_from_pixbuf(current)
+    area.add(canvas)
 
     def mark(widget, event):
         nonlocal last, current
@@ -194,7 +199,7 @@ def show_image(image):
             ImageDraw.Draw(painted).line((last, (event.x, event.y)), fill="#66dfd5", width=4)
             last = (event.x, event.y)
             current = pixbuf()
-            widget.queue_draw()
+            canvas.set_from_pixbuf(current)
 
     def copy_image():
         clip = clipboard_object()
@@ -211,9 +216,8 @@ def show_image(image):
         nonlocal painted, current
         painted = image.copy()
         current = pixbuf()
-        area.queue_draw()
+        canvas.set_from_pixbuf(current)
 
-    area.connect("draw", draw)
     for name in ("button-press-event", "button-release-event", "motion-notify-event"):
         area.connect(name, mark)
     for title, fn in (("Copiar imagem", copy_image), ("Extrair texto", read_text), ("Limpar anotações", undo)):
@@ -223,7 +227,7 @@ def show_image(image):
     box.pack_start(scrolled, True, True, 0)
     box.pack_start(note, False, False, 6)
     window.add(box)
-    window.connect("destroy", lambda *_: Gtk.main_quit())
+    window.connect("destroy", lambda *_: Gtk.main_quit() if Gtk.main_level() else None)
     window.show_all()
 
 
@@ -243,7 +247,7 @@ def show_text(parent, value):
         buffer = view.get_buffer()
         return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
     def translate():
-        if not config()["provider"].get("translation"):
+        if not providers.configured("translation"):
             raise BasaltoError("Configure provider.translation antes de traduzir.")
         if confirm(dialog, "Enviar este texto ao provedor de tradução configurado?"):
             source = content()

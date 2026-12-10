@@ -127,6 +127,8 @@ def serve():
         nonlocal night_owned
         prefs = preferences
         try:
+            from .clipboard import prune_expired
+            prune_expired()
             night = prefs["profiles"]["night"]
             schedule = night.get("schedule", [])
             if night.get("scheduled") and len(schedule) == 2:

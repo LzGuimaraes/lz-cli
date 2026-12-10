@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from basalto import clipboard, search, system
+from basalto import clipboard, core, providers, search, system
 from basalto.core import BasaltoError, valid_setting
 from basalto.daemon import corner_at, night_hours
 from basalto.windows import geometry_for
@@ -94,6 +94,34 @@ class Downloads(unittest.TestCase):
                 self.assertEqual((root / "Documentos/A.pdf").read_bytes(), b"duplicate")
                 self.assertEqual(system.move_downloads(undo=True), (2, 0))
                 self.assertEqual(one.read_bytes(), b"duplicate")
+
+
+class RecoveryAndConsent(unittest.TestCase):
+    def test_snapshot_restores_config_and_preserves_fallback(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            conf = base / "config"
+            with patch.object(core, "STATE", base / "state"), patch.object(core, "CONFIG", conf), \
+                    patch.object(core, "CONFIG_FILE", conf / "config.json"), \
+                    patch.object(core, "LEGACY_FILES", {}), patch.object(core, "MANAGED_BLOCKS", {}), \
+                    patch.object(core, "run", return_value=SimpleNamespace(stdout="")):
+                core.save_config({"projects": [{"name": "Projeto inicial", "path": "/tmp"}]})
+                first = core.snapshot()
+                core.save_config({"projects": [{"name": "Projeto atual", "path": "/tmp"}]})
+                recovery = core.restore(first.name)
+                self.assertEqual(core.config()["projects"][0]["name"], "Projeto inicial")
+                self.assertEqual(core.read(recovery / "snapshot.json")["config"]["projects"][0]["name"], "Projeto atual")
+
+    def test_provider_requires_consent_and_never_executes_output(self):
+        with patch.object(providers, "configured", return_value=["tradutor"]), \
+                patch("subprocess.run", return_value=type("Reply", (), {"stdout": "um comando sugerido"})()) as call:
+            with self.assertRaises(BasaltoError):
+                providers.request("translation", "texto")
+            call.assert_not_called()
+            self.assertEqual(providers.request("translation", "texto", approved=True), "um comando sugerido")
+            self.assertEqual(call.call_args.args, (["tradutor"],))
+            self.assertEqual(call.call_args.kwargs["input"], "texto")
 
 
 if __name__ == "__main__":

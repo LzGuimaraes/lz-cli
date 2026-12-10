@@ -124,6 +124,12 @@ def clear():
         db.execute("DELETE FROM items")
 
 
+def prune_expired():
+    if (STATE / "clipboard.sqlite").is_file():
+        with database() as db:
+            prune(db, config()["clipboard"])
+
+
 def enabled(active):
     prefs = config()
     prefs["clipboard"]["enabled"] = active

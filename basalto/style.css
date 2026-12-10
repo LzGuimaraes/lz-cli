@@ -66,3 +66,12 @@
 .basalto .feedback {
     color: #b3d8d5;
 }
+
+.basalto-shade {
+    background-color: rgba(4, 12, 16, 0.60);
+}
+
+.basalto-selection {
+    background-color: transparent;
+    border: 2px solid #8bd9d2;
+}
