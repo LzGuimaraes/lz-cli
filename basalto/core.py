@@ -21,6 +21,9 @@ DEFAULT = {
     "commands": {},
     "clipboard": {"enabled": False, "days": 7, "items": 150},
     "terminal": {"transparency": 8, "height": 46},
+    "features": {"launcher": True, "windows": True, "terminal": True, "capture": True,
+                 "audio": True, "downloads": True},
+    "windows": {"auto_layout": 0},
     "corners": {},
     "audio_profiles": {},
     "window_regions": {"2": [[0, 0, .5, 1], [.5, 0, .5, 1]],
@@ -142,7 +145,21 @@ def save_config(settings):
     private_dir(CONFIG)
     if not isinstance(settings, dict):
         raise BasaltoError("A configuração precisa ser um objeto JSON.")
+    for key, expected in DEFAULT.items():
+        if key in settings and not isinstance(settings[key], type(expected)):
+            raise BasaltoError(f"Formato inválido na seção {key}.")
+    if any(not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ("name", "path"))
+           for item in settings.get("projects", [])):
+        raise BasaltoError("Cada projeto requer nome e caminho.")
+    if any(not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv)
+           for argv in settings.get("commands", {}).values()):
+        raise BasaltoError("Cada comando requer uma lista de programa e argumentos.")
     write(CONFIG_FILE, settings)
+
+
+def require_feature(name):
+    if not config()["features"].get(name, True):
+        raise BasaltoError(f"Recurso {name} desativado na configuração.")
 
 
 def import_config(incoming):

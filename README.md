@@ -13,6 +13,8 @@ Central de comandos, painel GTK e utilitários locais para GNOME. O Basalto acom
 
 Os atalhos dependem da disponibilidade na sessão. Para ativar o histórico de textos e imagens, use **Clipboard → Registrar novos itens**. Os perfis, o clipboard, as regiões e as automações podem ser ajustados no painel e em ~/.config/basalto/config.json.
 
+Na página **Desktop** você pode ativar o encaixe ao abrir novas janelas e escolher as ações dos cantos. As regiões são retângulos no formato [x, y, largura, altura], com valores entre 0 e 1 relativos à área útil do monitor.
+
     basalto help
     basalto status
     basalto doctor

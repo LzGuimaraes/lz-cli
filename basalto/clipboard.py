@@ -192,6 +192,7 @@ def format_sql(value):
 def clipboard_object(selection=None):
     import gi
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, Gtk
     if not Gtk.init_check()[0]:
         raise BasaltoError("A área de transferência precisa da sessão gráfica.")

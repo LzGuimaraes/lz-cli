@@ -13,7 +13,7 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .core import BasaltoError, HOME, STATE, audit, config, launch, read, run, save_config, unit, write
+from .core import BasaltoError, HOME, STATE, audit, config, launch, read, require_feature, run, save_config, unit, write
 
 
 CATEGORIES = {
@@ -174,6 +174,7 @@ def digest(path):
 
 
 def downloads_plan(root=None, duplicates=False):
+    require_feature("downloads")
     root = root or downloads_root()
     age = max(1, min(24 * 365, int(config()["downloads"]["minimum_age_hours"]))) * 3600
     plan, sizes, large = [], defaultdict(list), []
@@ -251,6 +252,7 @@ def move_downloads(undo=False):
 
 
 def audio_nodes():
+    require_feature("audio")
     try:
         dump = json.loads(run("pw-dump", timeout=6).stdout)
     except ValueError as exc:

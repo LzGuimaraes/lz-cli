@@ -1,6 +1,6 @@
 # Recuperação
 
-- **Recurso individual.** Execute **basalto disable clipboard**, **basalto disable desktop** ou **basalto disable circular**. Use enable para reativar.
+- **Recurso individual.** Execute **basalto disable clipboard**, **basalto disable desktop** ou **basalto disable circular**. As mesmas operações aceitam launcher, windows, terminal, capture, audio e downloads. Use enable para reativar.
 - **Perfil ativo.** Execute **basalto dev --off** para recuperar notificações, energia, brilho e luz noturna registrados no perfil.
 - **Preferências.** Consulte **basalto backup --list** e restaure com **basalto restore ID**. Acrescente --desktop para incluir preferências do GTK, GNOME e Terminal admitidas pelo snapshot.
 - **Versão do aplicativo.** Execute **basalto rollback** quando já houver uma versão anterior instalada.

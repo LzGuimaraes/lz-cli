@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 from . import __version__, clipboard, system
-from .core import (BasaltoError, HOME, STATE, backups, config, import_config, read,
-                   restore, run, snapshot, unit, write)
+from .core import (BasaltoError, DEFAULT, HOME, STATE, backups, config, import_config, read,
+                   require_feature, restore, run, save_config, snapshot, unit, write)
 
 
 FEATURES = {
@@ -23,6 +23,11 @@ def executable():
 
 
 def change_feature(feature, enabled):
+    if feature in DEFAULT["features"]:
+        prefs = config()
+        prefs["features"][feature] = enabled
+        save_config(prefs)
+        return
     if feature not in FEATURES:
         raise BasaltoError("Recurso desconhecido: circular, clipboard ou desktop.")
     if enabled and feature in {"clipboard", "circular"} and os.environ.get("XDG_SESSION_TYPE") != "x11":
@@ -68,7 +73,7 @@ def parser():
     mode.add_argument("--undo", action="store_true", help="Desfazer movimentos que ainda correspondam ao arquivo")
     for name in ("enable", "disable"):
         item = add(name, "Ativar um recurso" if name == "enable" else "Desativar um recurso")
-        item.add_argument("feature", choices=sorted(FEATURES))
+        item.add_argument("feature", choices=sorted(set(FEATURES) | set(DEFAULT["features"])))
     item = add("update", "Instalar o código local do projeto Basalto")
     item.add_argument("--apply", action="store_true", help="Aplicar a versão local")
     item = add("rollback", "Voltar à versão instalada anteriormente")
@@ -112,6 +117,7 @@ def tool_status(as_json):
     for key, name in FEATURES.items():
         result = system.optional("systemctl", "--user", "show", "--property=ActiveState", "--value", name)
         units[key] = result or "indisponível"
+    units.update({name: "active" if enabled else "disabled" for name, enabled in config()["features"].items()})
     data.update({"version": __version__, "session": os.environ.get("XDG_SESSION_TYPE", "indisponível"),
                  "features": units, "profile": read(system.PROFILE_STATE, {}).get("name")})
     if as_json:
@@ -171,6 +177,10 @@ def rollback():
 
 def dispatch(args):
     op = args.operation
+    feature = {"launcher": "launcher", "window": "windows", "session": "windows", "terminal": "terminal",
+               "capture": "capture", "clean": "downloads"}.get(op)
+    if feature:
+        require_feature(feature)
     if op == "status":
         tool_status(args.json)
     elif op == "doctor":

@@ -169,8 +169,13 @@ class Control(Gtk.Window):
             ("Espaços de trabalho", lambda: launch(["gnome-control-center", "multitasking"])),
         ]), False, False, 0)
         box.pack_start(label("Recursos da sessão"), False, False, 4)
-        for feature, title in (("circular", "Passagem do mouse pelas bordas"), ("desktop", "Cantos e tarefas agendadas")):
-            switch = Gtk.Switch(active=system.optional("systemctl", "--user", "is-active", FEATURES[feature]) == "active")
+        for feature, title in (("circular", "Passagem do mouse pelas bordas"), ("desktop", "Cantos e tarefas agendadas"),
+                               ("launcher", "Central de comandos"), ("windows", "Gestão de janelas"),
+                               ("terminal", "Terminal flutuante"), ("capture", "Capturas do Basalto"),
+                               ("audio", "Controles de áudio"), ("downloads", "Organização de Downloads")):
+            is_active = (system.optional("systemctl", "--user", "is-active", FEATURES[feature]) == "active"
+                         if feature in FEATURES else config()["features"].get(feature, True))
+            switch = Gtk.Switch(active=is_active)
             switch.connect("state-set", lambda widget, active, feature=feature:
                            self.toggle_feature(widget, feature, bool(active)))
             row = Gtk.Box(spacing=10)
@@ -178,6 +183,17 @@ class Control(Gtk.Window):
             row.pack_end(switch, False, False, 0)
             box.pack_start(row, False, False, 0)
         prefs = config()
+        layout = Gtk.ComboBoxText()
+        for key, title in ((0, "Desativado"), (2, "Duas janelas"), (3, "Três janelas"), (4, "Quatro janelas")):
+            layout.append(str(key), title)
+        layout.set_active_id(str(prefs["windows"]["auto_layout"]))
+        layout.connect("changed", lambda widget: guard(
+            self, lambda: self.edit("windows", "auto_layout", int(widget.get_active_id())),
+        ))
+        layout_row = Gtk.Box(spacing=10)
+        layout_row.pack_start(label("Encaixe automático ao abrir janelas"), True, True, 0)
+        layout_row.pack_end(layout, False, False, 0)
+        box.pack_start(layout_row, False, False, 0)
         box.pack_start(label("Cantos dos monitores"), False, False, 4)
         corner_labels = ("Superior esquerdo", "Superior direito", "Inferior esquerdo", "Inferior direito")
         for corner, title in zip(CORNERS, corner_labels):

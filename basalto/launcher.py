@@ -33,7 +33,7 @@ class Launcher(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_keep_above(True)
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
-        self.set_default_size(620, 456)
+        self.set_default_size(620, 500)
         self.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
         self.get_style_context().add_class("basalto")
         self.apps = sorted((app for app in Gio.AppInfo.get_all() if app.should_show() and app.get_id()),
@@ -48,6 +48,7 @@ class Launcher(Gtk.Window):
             pass
         content = vertical(10, 14)
         self.entry = Gtk.Entry(placeholder_text="Buscar ou executar…")
+        self.entry.get_accessible().set_name("Buscar ou executar")
         self.entry.get_style_context().add_class("launcher-entry")
         self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "system-search-symbolic")
         self.entry.set_icon_activatable(Gtk.EntryIconPosition.PRIMARY, False)

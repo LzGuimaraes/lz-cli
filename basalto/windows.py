@@ -34,6 +34,7 @@ class Desktop:
             raise BasaltoError("O controle global de janelas do Basalto requer uma sessão GNOME X11.")
         import gi
         gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
         gi.require_version("Wnck", "3.0")
         gi.require_version("GdkX11", "3.0")
         from gi.repository import Gdk, GdkX11, Gio, Gtk, Wnck
@@ -100,11 +101,11 @@ class Desktop:
         window.set_geometry(self.Wnck.WindowGravity.CURRENT, mask, *coords)
         self.display.flush()
 
-    def tile(self, count, region=None, xid=None):
+    def tile(self, count, region=None, xid=None, monitor=None):
         regions = config()["window_regions"].get(str(count))
         if not isinstance(regions, list) or len(regions) != count:
             raise BasaltoError(f"Configure {count} regiões para este layout.")
-        area = self.area()
+        area = self.area(monitor)
         geometry = [geometry_for(item, area) for item in regions]
         if region is not None:
             if not 1 <= region <= count:

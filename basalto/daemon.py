@@ -143,7 +143,7 @@ def serve():
             elif night_owned and read(PROFILE_STATE, {}).get("scheduled_by_daemon"):
                 profile_off()
                 night_owned = False
-            if prefs["downloads"].get("automatic"):
+            if prefs["features"]["downloads"] and prefs["downloads"].get("automatic"):
                 move_downloads()
             if desktop and prefs["session"].get("automatic_snapshot"):
                 launch([executable(), "session", "save", "automatica"])
@@ -154,6 +154,24 @@ def serve():
     GLib.timeout_add_seconds(3, reload)
     GLib.timeout_add(100, pointer)
     GLib.timeout_add_seconds(60, every_minute)
+    if desktop:
+        def window_opened(_, window):
+            count = preferences["windows"].get("auto_layout")
+            if count not in {2, 3, 4} or not preferences["features"]["windows"]:
+                return
+            def arrange():
+                if window.get_window_type() != desktop.Wnck.WindowType.NORMAL or window.is_skip_tasklist():
+                    return False
+                if (window.get_class_instance_name() or "").lower().startswith("basalto"):
+                    return False
+                x, y, width, height = window.get_geometry()
+                try:
+                    desktop.tile(count, monitor=desktop.monitor_at(x + width // 2, y + height // 2))
+                except BasaltoError:
+                    pass
+                return False
+            GLib.timeout_add(400, arrange)
+        desktop.screen.connect("window-opened", window_opened)
     if desktop and preferences["session"].get("automatic_restore"):
         def restore():
             launch([executable(), "session", "restore", "automatica"])
