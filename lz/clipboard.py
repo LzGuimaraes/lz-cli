@@ -13,6 +13,7 @@ from .core import LzError, STATE, config, private_dir, save_config
 
 MAX_TEXT = 256 * 1024
 MAX_IMAGE = 3 * 1024 * 1024
+FORMATS = ("json", "xml", "sql", "upper", "lower", "trim")
 PRIVATE_TARGETS = ("password", "secret", "concealed", "keepass", "1password", "bitwarden",
                    "sensitive", "x-kde-passwordmanagerhint")
 SENSITIVE = re.compile(
@@ -102,19 +103,24 @@ def search(query="", limit=30):
         )]
 
 
+def require_item(row, identity):
+    if row is None:
+        raise LzError(f"Item {identity} não encontrado no histórico.",
+                      hint="Use lz clipboard search para consultar os IDs disponíveis.")
+    return row
+
+
 def detail(identity):
     with database() as db:
         row = db.execute("SELECT * FROM items WHERE id = ?", (identity,)).fetchone()
-    if not row:
-        raise LzError("O histórico já não contém esse item.")
-    return dict(row)
+    return dict(require_item(row, identity))
 
 
 def pin(identity):
     with database() as db:
         count = db.execute("SELECT count(*) FROM items WHERE pinned = 1").fetchone()[0]
         row = db.execute("SELECT pinned FROM items WHERE id = ?", (identity,)).fetchone()
-        if row and not row[0] and count >= 50:
+        if not require_item(row, identity)[0] and count >= 50:
             raise LzError("O limite é de 50 favoritos.")
         db.execute("UPDATE items SET pinned = 1-pinned WHERE id = ?", (identity,))
 

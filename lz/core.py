@@ -83,27 +83,57 @@ MANAGED_BLOCKS = {
 
 
 class LzError(Exception):
-    pass
+    def __init__(self, message, *, hint=None, status=1):
+        super().__init__(message)
+        self.hint = hint
+        self.status = status
+
+
+def process_start_error(command, error):
+    program = Path(command).name
+    if isinstance(error, FileNotFoundError):
+        return LzError(f"Programa «{program}» não encontrado.",
+                       hint=f"Verifique se {program} está instalado e disponível no PATH.")
+    if isinstance(error, PermissionError):
+        return LzError(f"Permissão negada ao executar «{program}».",
+                       hint="Confira as permissões de execução do programa.")
+    return LzError(f"Não foi possível iniciar «{program}»: {error.strerror or type(error).__name__}.")
 
 
 def run(*args, timeout=8, check=True):
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise LzError(f"{args[0]} indisponível ou sem resposta.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise LzError(f"«{Path(args[0]).name}» excedeu o limite de {timeout:g} s.",
+                      hint="Verifique se o programa está respondendo antes de tentar novamente.") from exc
+    except OSError as exc:
+        raise process_start_error(args[0], exc) from exc
     if check and result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
-        raise LzError(detail.splitlines()[-1] if detail else f"Falha em {args[0]}.")
+        message = f"«{Path(args[0]).name}» terminou com código {result.returncode}."
+        if detail:
+            message += f" {detail.splitlines()[-1]}"
+        raise LzError(message)
     return result
 
 
-def read(path, default=None):
+def read(path, default=None, *, required=False):
     try:
-        return json.loads(path.read_text())
-    except FileNotFoundError:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        if required:
+            raise LzError(f"Arquivo não encontrado: {path}.",
+                          hint="Confira o nome e o caminho do arquivo.") from exc
         return copy.deepcopy(default)
-    except (OSError, ValueError) as exc:
-        raise LzError(f"Arquivo inválido: {path.name}") from exc
+    except json.JSONDecodeError as exc:
+        raise LzError(f"JSON inválido em {path}, linha {exc.lineno}, coluna {exc.colno}.",
+                      hint="Corrija a sintaxe do arquivo e tente novamente.") from exc
+    except UnicodeDecodeError as exc:
+        raise LzError(f"O arquivo {path} não está em UTF-8.",
+                      hint="Salve o arquivo em UTF-8 antes de usá-lo no Lz.") from exc
+    except OSError as exc:
+        raise LzError(f"Não foi possível ler {path}: {exc.strerror or type(exc).__name__}.",
+                      hint="Confira se o caminho aponta para um arquivo legível.") from exc
 
 
 def private_dir(path):
@@ -113,16 +143,30 @@ def private_dir(path):
     path.chmod(0o700)
 
 
+def export_json(path, data):
+    content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
 def write(path, data):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
-        json.dump(data, stream, indent=2, ensure_ascii=False)
-        stream.write("\n")
-        temporary = Path(stream.name)
+    temporary = None
     try:
+        with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(data, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
         temporary.replace(path)
     finally:
-        temporary.unlink(missing_ok=True)
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def merged(default, current):
@@ -138,28 +182,53 @@ def merged(default, current):
 
 
 def config():
-    return merged(DEFAULT, read(CONFIG_FILE, {}))
+    current = read(CONFIG_FILE, {})
+    try:
+        validate_config(current)
+    except LzError as exc:
+        raise LzError(str(exc), hint=f"Revise o arquivo {CONFIG_FILE}.") from exc
+    return merged(DEFAULT, current)
 
 
-def save_config(settings):
-    private_dir(CONFIG)
+def validate_config(settings):
     if not isinstance(settings, dict):
         raise LzError("A configuração precisa ser um objeto JSON.")
-    for key, expected in DEFAULT.items():
-        if key in settings and not isinstance(settings[key], type(expected)):
-            raise LzError(f"Formato inválido na seção {key}.")
+    validate_config_fields(settings, DEFAULT)
     if any(not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ("name", "path"))
            for item in settings.get("projects", [])):
         raise LzError("Cada projeto requer nome e caminho.")
     if any(not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv)
            for argv in settings.get("commands", {}).values()):
         raise LzError("Cada comando requer uma lista de programa e argumentos.")
+
+
+def validate_config_fields(settings, defaults, prefix=""):
+    types = {dict: "um objeto JSON", list: "uma lista JSON", bool: "true ou false"}
+    for key, value in settings.items():
+        expected = defaults.get(key)
+        kind = type(expected)
+        name = prefix + key
+        if kind in types and not isinstance(value, kind):
+            raise LzError(f"O campo «{name}» deve conter {types[kind]}.")
+        if kind is dict:
+            validate_config_fields(value, expected, name + ".")
+        if kind is int:
+            try:
+                int(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise LzError(f"O campo «{name}» deve conter um número.") from exc
+
+
+def save_config(settings):
+    validate_config(settings)
+    private_dir(CONFIG)
     write(CONFIG_FILE, settings)
 
 
 def require_feature(name):
     if not config()["features"].get(name, True):
-        raise LzError(f"Recurso {name} desativado na configuração.")
+        raise LzError(f"Recurso «{name}» desativado na configuração.",
+                      hint=f"Use lz enable {name} para ativá-lo.")
 
 
 def import_config(incoming):
@@ -173,6 +242,7 @@ def import_config(incoming):
         raise LzError("A seção de perfis precisa ser um objeto JSON.")
     for profile in ("development", "night"):
         supplied[profile] = previous["profiles"][profile]
+    validate_config(incoming)
     snapshot("antes de importar")
     save_config(incoming)
 
@@ -199,7 +269,7 @@ def launch(argv):
         return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as exc:
-        raise LzError(f"Não foi possível abrir {Path(argv[0]).name}.") from exc
+        raise process_start_error(argv[0], exc) from exc
 
 
 def valid_setting(key):

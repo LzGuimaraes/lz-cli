@@ -1,13 +1,16 @@
 """Interface de linha de comando do Lz."""
 
+import argparse
 import json
 import os
+import sqlite3
 import sys
+import traceback
 from pathlib import Path
 
 from . import CLI_NAME, __version__, clipboard, system
-from .core import (LzError, DEFAULT, HOME, STATE, backups, config, import_config, read,
-                   require_feature, restore, run, save_config, snapshot, unit, write)
+from .core import (LzError, DEFAULT, HOME, STATE, backups, config, export_json, import_config, read,
+                   require_feature, restore, run, save_config, snapshot, unit)
 from .help_view import ArgumentParser
 
 
@@ -43,11 +46,17 @@ def change_feature(feature, enabled):
 def parser():
     root = ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Lz")
     root.commands = []
+    root.command_parsers = {}
     root.add_argument("--version", action="version", version=__version__)
+    root.add_argument("--debug", action="store_true", help="Mostrar detalhes técnicos em caso de erro")
     sub = root.add_subparsers(dest="operation", title="comandos", metavar="comando")
     def add(name, description):
         root.commands.append((name, description))
-        return sub.add_parser(name, help=description, description=description)
+        child = sub.add_parser(name, help=description, description=description)
+        child.add_argument("--debug", action="store_true", default=argparse.SUPPRESS,
+                           help="Mostrar detalhes técnicos em caso de erro")
+        root.command_parsers[name] = child
+        return child
     for name, description in (("status", "Recursos e métricas"), ("doctor", "Diagnóstico do sistema"),
                               ("monitor", "Gerenciar monitores")):
         item = add(name, description)
@@ -114,17 +123,36 @@ def json_out(value):
 def required_confirmation(accepted, question):
     if accepted:
         return
-    if not sys.stdin.isatty() or input(f"{question} [s/N] ").strip().casefold() != "s":
-        raise LzError("Operação cancelada. Use --yes para confirmar em execução não interativa.")
+    if not sys.stdin.isatty():
+        raise LzError("A operação requer confirmação.",
+                      hint="Use --yes se já revisou e quer confirmar a operação.")
+    try:
+        answer = input(f"{question} [s/N] ")
+    except EOFError as exc:
+        raise LzError("Operação cancelada.") from exc
+    if answer.strip().casefold() not in {"s", "sim"}:
+        raise LzError("Operação cancelada.")
+
+
+def clipboard_item_id(value):
+    try:
+        identity = int(value)
+    except ValueError:
+        identity = 0
+    if not 1 <= identity <= 2 ** 63 - 1:
+        raise LzError("Informe um ID numérico positivo para o item do clipboard.",
+                      hint="Use lz clipboard search para consultar os IDs disponíveis.", status=2)
+    return identity
 
 
 def tool_status(as_json):
+    features = config()["features"]
     data = system.metrics()
     units = {}
     for key, name in FEATURES.items():
         result = system.optional("systemctl", "--user", "show", "--property=ActiveState", "--value", name)
         units[key] = result or "indisponível"
-    units.update({name: "active" if enabled else "disabled" for name, enabled in config()["features"].items()})
+    units.update({name: "active" if enabled else "disabled" for name, enabled in features.items()})
     data.update({"version": __version__, "session": os.environ.get("XDG_SESSION_TYPE", "indisponível"),
                  "features": units, "profile": read(system.PROFILE_STATE, {}).get("name")})
     if as_json:
@@ -202,7 +230,10 @@ def dispatch(args):
         profile = "development" if op == "dev" else op
         if args.off:
             incomplete = system.profile_off()
-            print("Ajustes pendentes: " + ", ".join(incomplete) if incomplete else "Preferências restauradas.")
+            if incomplete:
+                raise LzError("Ajustes ainda pendentes: " + ", ".join(incomplete) + ".",
+                              hint=f"Confira a sessão gráfica e tente lz {op} --off novamente.")
+            print("Preferências restauradas.")
         else:
             messages = system.activate_profile(profile, not args.no_apps)
             if op in {"dev", "study"} and not args.no_apps and os.environ.get("XDG_SESSION_TYPE") == "x11":
@@ -239,33 +270,43 @@ def dispatch(args):
         rollback()
     elif op == "config":
         if args.action == "show":
+            if args.path is not None:
+                raise LzError("A ação show não recebe um caminho.", hint="Use lz config --help.", status=2)
             json_out(config())
         elif args.path is None:
-            raise LzError("Informe o caminho do arquivo JSON.")
+            raise LzError("Informe o caminho do arquivo JSON.",
+                          hint=f"Use lz config {args.action} CAMINHO.json.", status=2)
         elif args.action == "export":
-            if args.path.exists() or args.path.is_symlink():
-                raise LzError("Escolha um destino que ainda não exista.")
-            write(args.path, config())
+            try:
+                export_json(args.path, config())
+            except FileExistsError as exc:
+                raise LzError(f"O destino já existe: {args.path}.", hint="Escolha outro nome para exportar.") from exc
             print(args.path)
         else:
-            incoming = read(args.path)
+            incoming = read(args.path, required=True)
             if not isinstance(incoming, dict):
                 raise LzError("Arquivo de configuração inválido.")
             required_confirmation(args.yes, "Substituir a configuração Lz atual?")
             import_config(incoming)
     elif op == "clipboard":
+        if args.action in {"watch", "clear"} and args.value:
+            raise LzError(f"A ação {args.action} não recebe um valor.",
+                          hint="Use lz clipboard --help.", status=2)
         if args.action == "watch":
             clipboard.watch()
         elif args.action == "search":
             json_out(clipboard.search(args.value))
         elif args.action == "copy":
-            clipboard.copy_item(int(args.value))
+            clipboard.copy_item(clipboard_item_id(args.value))
         elif args.action == "pin":
-            clipboard.pin(int(args.value))
+            clipboard.pin(clipboard_item_id(args.value))
         elif args.action == "clear":
             required_confirmation(args.yes, "Limpar o histórico local?")
             clipboard.clear()
         elif args.action == "format":
+            if args.value not in clipboard.FORMATS:
+                raise LzError("Informe um formato de clipboard válido.",
+                              hint="Opções: " + ", ".join(clipboard.FORMATS) + ".", status=2)
             print(clipboard.format_text(sys.stdin.read(), args.value))
     elif op in {"window", "session", "terminal"}:
         from .windows import Desktop
@@ -307,15 +348,63 @@ def dispatch(args):
         serve()
 
 
-def main():
-    root = parser()
-    args = root.parse_args()
-    if args.operation is None or args.operation == "help":
-        root.print_help()
-        return 0
+def print_error(command, error, debug=False):
+    if isinstance(error, LzError):
+        message, hint, status = str(error), error.hint, error.status
+    elif isinstance(error, sqlite3.Error):
+        message, hint, status = (f"Falha no banco local do clipboard: {error}.",
+                                 "Confira o arquivo clipboard.sqlite no diretório de estado do Lz.", 1)
+    elif isinstance(error, ImportError):
+        name = getattr(error, "name", None)
+        message = f"Dependência indisponível: {name}." if name else "Uma dependência do Lz não pôde ser carregada."
+        hint, status = "Confira os pré-requisitos em INSTALL.md. Use lz --debug para ver a causa.", 1
+    elif isinstance(error, OSError):
+        path = f" em {error.filename}" if error.filename else ""
+        message, hint, status = (f"Falha de acesso{path}: {error.strerror or type(error).__name__}.",
+                                 "Confira se o caminho existe e se sua conta tem acesso.", 1)
+    else:
+        message, hint, status = (f"Falha inesperada ({type(error).__name__}).",
+                                 f"Use lz --debug {command or 'status'} para obter detalhes.", 1)
+    name = f"{CLI_NAME} {command}" if command else CLI_NAME
+    message = "".join(char if char.isprintable() else " " for char in message)
+    print(f"{name}: {message}", file=sys.stderr)
+    if hint:
+        print("Dica: " + "".join(char if char.isprintable() else " " for char in hint), file=sys.stderr)
+    if debug:
+        traceback.print_exception(error, file=sys.stderr)
+    return status
+
+
+def close_broken_stdout():
     try:
-        dispatch(args)
-    except (LzError, OSError, ValueError, EOFError) as exc:
-        print(f"{CLI_NAME}: {exc}", file=sys.stderr)
-        return 1
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+    except (AttributeError, OSError):
+        pass
+
+
+def main(argv=None):
+    root = parser()
+    argv = sys.argv[1:] if argv is None else argv
+    command = next((value for value in argv if not value.startswith("-")), None)
+    root.context = root.command_parsers.get(command)
+    args = None
+    try:
+        try:
+            args = root.parse_args(argv)
+        except SystemExit as exc:
+            sys.stdout.flush()
+            return exc.code
+        if args.operation is None or args.operation == "help":
+            root.print_help()
+        else:
+            dispatch(args)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        close_broken_stdout()
+    except KeyboardInterrupt:
+        print(f"{CLI_NAME}: Operação interrompida.", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        return print_error(args.operation if args else None, exc, bool(args and args.debug))
     return 0

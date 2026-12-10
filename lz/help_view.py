@@ -2,9 +2,11 @@
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import textwrap
+from difflib import get_close_matches
 
 from . import CLI_NAME
 
@@ -88,7 +90,7 @@ def render(commands, width):
     return "\n".join([
         title + "  " + signature, usage, "",
         *columns(list(grouped(commands)), width), "",
-        color("Opções", TEXT, bold=True) + "  " + color("-h, --help", CYAN) + "  ·  " + color("--version", CYAN),
+        color("Opções", TEXT, bold=True) + "  " + color("-h, --help · --version · --debug", CYAN),
         color("Use", MUTED) + " " + color("lz <comando> --help", CYAN) + color(" para mais informações.", MUTED)
         if width >= 50 else color("Ajuda", MUTED) + "  lz <comando> --help",
     ]) + "\n"
@@ -96,6 +98,32 @@ def render(commands, width):
 
 class ArgumentParser(argparse.ArgumentParser):
     commands = None
+    context = None
+
+    def error(self, message):
+        active = self.context or self
+        hint = "Use lz help para listar os comandos." if active.commands else f"Use {active.prog} --help."
+        choice = re.fullmatch(r"argument ([^:]+): invalid choice: (.+?) \(choose from (.+)\)", message)
+        if choice:
+            argument, value, choices = choice.groups()
+            if self.commands and argument == "comando":
+                command = value.strip("'\"")
+                message = f"Comando desconhecido: {value}."
+                matches = get_close_matches(command, [name for name, _ in self.commands], n=1, cutoff=.6)
+                if matches:
+                    hint = f"Você quis dizer «lz {matches[0]}»?"
+            else:
+                message = f"Valor inválido para {argument}: {value}. Opções: {choices}."
+        else:
+            message = message.replace("unrecognized arguments:", "Argumentos não reconhecidos:", 1)
+            message = message.replace("the following arguments are required:", "Argumentos obrigatórios ausentes:", 1)
+            message = message.replace("expected one argument", "informe um valor", 1)
+            message = message.replace("invalid int value:", "esperado um número inteiro, recebido:", 1)
+            message = message.replace("not allowed with argument", "incompatível com", 1)
+        usage = active.format_usage().removeprefix("usage: ")
+        message = "".join(char if char.isprintable() else " " for char in message)
+        usage = usage.rstrip()
+        self.exit(2, f"{active.prog}: {message}\nUso: {usage}\nDica: {hint}\n")
 
     def print_help(self, file=None):
         output = file if file is not None else sys.stdout

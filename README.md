@@ -25,4 +25,15 @@ Na página **Desktop** você pode ativar o encaixe ao abrir novas janelas e esco
 
 Para aplicar ou desfazer o visual do Terminal Lz, use **lz terminal --style** ou **lz terminal --restore-style**. A ajuda de primeiro nível agrupa comandos e se ajusta à largura. [Aparência e recuperação do Terminal](TERMINAL.md)
 
+## Erros do CLI
+
+Os erros são encaminhados para stderr. A saída de dados continua em stdout, inclusive em comandos com `--json`. Use `lz COMANDO --help` para conferir os argumentos ou `lz --debug COMANDO` para obter detalhes técnicos ao investigar uma falha.
+
+| Código | Significado |
+|---|---|
+| 0 | Sucesso ou encerramento normal da leitura em um pipe |
+| 1 | Falha ao executar ou operação cancelada |
+| 2 | Comando ou argumento inválido |
+| 130 | Interrupção com Ctrl + C |
+
 Leia [instalação](INSTALL.md), [arquitetura](ARCHITECTURE.md), [recuperação](RECOVERY.md), [segurança](SECURITY.md) e [estado dos recursos](ROADMAP.md).
