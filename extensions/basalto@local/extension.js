@@ -12,7 +12,7 @@ export default class BasaltoExtension extends Extension {
             icon_name: 'preferences-system-symbolic',
             style_class: 'system-status-icon',
         }));
-        const binary = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'basalto']);
+        const binary = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'lz']);
         for (const [label, command] of [
             ['Central de comandos', 'launcher'],
             ['Centro de controle', 'gui'],

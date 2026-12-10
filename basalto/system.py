@@ -438,11 +438,12 @@ def activate_profile(name, launch_apps=True):
             for service in profiles[name].get("services", []):
                 unit("start", service)
         if name == "study" and launch_apps:
+            from .cli import executable
             for item in profiles[name].get("materials", []):
                 path = Path(item).expanduser()
                 if path.exists():
                     launch(["xdg-open", str(path)])
-            launch([os.environ.get("BASALTO_EXEC", str(HOME / ".local/bin/basalto")), "timer"])
+            launch([os.environ.get("BASALTO_EXEC", executable()), "timer"])
     except (BasaltoError, ValueError, OSError):
         profile_off()
         raise

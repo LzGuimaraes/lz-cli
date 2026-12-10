@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, clipboard, system
+from . import CLI_NAME, __version__, clipboard, system
 from .core import (BasaltoError, DEFAULT, HOME, STATE, backups, config, import_config, read,
                    require_feature, restore, run, save_config, snapshot, unit, write)
 
@@ -19,7 +19,7 @@ FEATURES = {
 
 
 def executable():
-    return str(HOME / ".local/bin/basalto")
+    return str(HOME / ".local/bin" / CLI_NAME)
 
 
 def change_feature(feature, enabled):
@@ -41,7 +41,7 @@ def change_feature(feature, enabled):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="basalto", description="Ferramentas do desktop Basalto")
+    root = argparse.ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Basalto")
     root.add_argument("--version", action="version", version=__version__)
     sub = root.add_subparsers(dest="operation")
     def add(name, description):
@@ -163,7 +163,7 @@ def update(apply):
     revision = run("git", "-C", str(source), "rev-parse", "--short", "HEAD").stdout.strip()
     if not apply:
         config_rev = latest_installation().get("revision")
-        print(f"Instalada: {config_rev}. Código local: {revision}. Use basalto update --apply para instalar.")
+        print(f"Instalada: {config_rev}. Código local: {revision}. Use {CLI_NAME} update --apply para instalar.")
         return
     result = run(sys.executable, str(source / "scripts/install.py"), timeout=35)
     print(result.stdout.strip())
@@ -172,7 +172,7 @@ def update(apply):
 def rollback():
     receipt = latest_installation()
     if not receipt.get("previous"):
-        raise BasaltoError("Ainda não existe uma versão anterior do aplicativo. Use basalto backup --list para snapshots.")
+        raise BasaltoError(f"Ainda não existe uma versão anterior do aplicativo. Use {CLI_NAME} backup --list para snapshots.")
     from .install import switch_release
     switch_release(receipt)
 
@@ -307,6 +307,6 @@ def main():
     try:
         dispatch(args)
     except (BasaltoError, OSError, ValueError, EOFError) as exc:
-        print(f"Basalto: {exc}", file=sys.stderr)
+        print(f"{CLI_NAME}: {exc}", file=sys.stderr)
         return 1
     return 0

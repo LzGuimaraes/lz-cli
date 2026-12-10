@@ -1,5 +1,11 @@
 # Alterações
 
+## 0.1.1
+
+- A CLI agora usa o comando **lz**.
+- O instalador migra atalhos, serviços e a entrada gráfica de instalações anteriores.
+- Uma instalação existente pode ser transferida para outro diretório com validação do histórico Git.
+
 ## 0.1.0
 
 - Central de comandos e Control Center GTK.

@@ -1,7 +1,7 @@
 # Arquitetura
 
 - launcher.py, control.py e capture.py usam PyGObject e GTK 3.
-- cli.py expõe os mesmos componentes ao terminal.
+- cli.py expõe os mesmos componentes ao terminal pelo comando **lz**.
 - windows.py usa Wnck/EWMH, posições de área útil do GDK e um perfil dedicado no GNOME Terminal.
 - clipboard.py registra eventos da seleção X11 em SQLite, com retenção, limite e filtros.
 - system.py reúne diagnóstico local, perfis, operações de Downloads e áudio via PipeWire.

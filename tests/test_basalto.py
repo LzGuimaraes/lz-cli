@@ -123,6 +123,26 @@ class RecoveryAndConsent(unittest.TestCase):
             self.assertEqual(call.call_args.args, (["tradutor"],))
             self.assertEqual(call.call_args.kwargs["input"], "texto")
 
+    def test_relocation_requires_the_recorded_source_and_revision(self):
+        from types import SimpleNamespace
+        from basalto import install
+
+        previous = Path("/tmp/basalto-checkout-anterior")
+        source = Path("/tmp/lz-cli")
+        receipt = {"source": str(previous), "revision": "a1b2c3d"}
+        with patch.object(install, "run", return_value=SimpleNamespace(returncode=0)) as git:
+            with self.assertRaises(BasaltoError):
+                install.validate_source(source, receipt, None)
+            with self.assertRaises(BasaltoError):
+                install.validate_source(source, receipt, Path("/tmp/checkout-incorreto"))
+            git.assert_not_called()
+            install.validate_source(source, receipt, previous)
+            git.assert_called_once_with("git", "-C", str(source), "merge-base", "--is-ancestor",
+                                        receipt["revision"], "HEAD", check=False)
+            git.return_value.returncode = 1
+            with self.assertRaises(BasaltoError):
+                install.validate_source(source, receipt, previous)
+
 
 if __name__ == "__main__":
     unittest.main()

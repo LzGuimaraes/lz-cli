@@ -8,12 +8,14 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import CLI_NAME
 from .core import (CONFIG, CONFIG_FILE, DATA, HOME, STATE, BasaltoError, audit, config,
                    private_dir, read, run, save_config, snapshot, unit, write)
 
 
 APP = DATA / "basalto"
-BIN = HOME / ".local/bin/basalto"
+BIN = HOME / ".local/bin" / CLI_NAME
+LEGACY_BIN = HOME / ".local/bin/basalto"
 UNITS = CONFIG.parent / "systemd/user"
 APPLICATIONS = DATA / "applications"
 INSTALLATION = STATE / "installation.json"
@@ -239,23 +241,49 @@ def link_release(name):
 def switch_release(receipt):
     previous = receipt["previous"]
     snapshot("antes de reverter versão")
+    if previous.get("command", LEGACY_BIN.name) == LEGACY_BIN.name:
+        owned_write(LEGACY_BIN, WRAPPER, mode=0o755)
     link_release(previous["release"])
-    switched = {**receipt, **previous, "previous": {"release": receipt["release"], "revision": receipt["revision"]}}
+    switched = {**receipt, **previous, "command": previous.get("command", LEGACY_BIN.name),
+                "previous": release_record(receipt)}
     write(INSTALLATION, switched)
     unit("try-restart", "basalto-desktop.service")
     unit("try-restart", "basalto-clipboard.service")
+    if switched["command"] == CLI_NAME:
+        remove_owned(LEGACY_BIN, WRAPPER)
     audit("versão revertida", revision=previous["revision"])
     print(f"Basalto voltou para {previous['revision']}.")
 
 
-def install(source):
+def release_record(receipt):
+    return {"release": receipt["release"], "revision": receipt["revision"],
+            "command": receipt.get("command", LEGACY_BIN.name)}
+
+
+def validate_source(source, receipt, relocate_from):
+    if not receipt or receipt.get("source") == str(source):
+        return
+    if relocate_from is None or str(relocate_from.resolve()) != receipt.get("source"):
+        raise BasaltoError("O Basalto já usa outro repositório. Informe a origem com --relocate-from.")
+    revision = receipt.get("revision", "")
+    if not re.fullmatch(r"[a-f0-9]{4,64}", revision) or run(
+        "git", "-C", str(source), "merge-base", "--is-ancestor", revision, "HEAD", check=False,
+    ).returncode != 0:
+        raise BasaltoError("O novo repositório não contém a revisão instalada.")
+
+
+def remove_owned(path, content):
+    if not path.is_symlink() and path.is_file() and path.read_text() == content:
+        path.unlink()
+
+
+def install(source, relocate_from=None):
     if os.geteuid() == 0:
         raise BasaltoError("Instale com a conta da sessão gráfica.")
     source = source.resolve()
     old = read(INSTALLATION, {})
     rev = system_revision(source)
-    if old and old.get("source") != str(source):
-        raise BasaltoError("O Basalto já usa outro repositório.")
+    validate_source(source, old, relocate_from)
     prior_config = snapshot("antes de instalar ou atualizar")
     candidate = f"{rev}-{time.time_ns()}"
     private_dir(APP)
@@ -264,23 +292,20 @@ def install(source):
     dest.mkdir(mode=0o700)
     shutil.copytree(source / "basalto", dest / "basalto", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     owned_write(BIN, WRAPPER, mode=0o755)
-    owned_write(APPLICATIONS / "basalto-control.desktop", APP_ENTRY.format(binary=BIN))
+    owned_write(APPLICATIONS / "basalto-control.desktop", APP_ENTRY.format(binary=BIN),
+                APP_ENTRY.format(binary=LEGACY_BIN))
     for name in SERVICE_NAMES:
         content = (source / "services" / name).read_text().replace("@BASALTO@", str(BIN))
         existing = old.get("unit_files", {}).get(name)
         owned_write(UNITS / name, content, existing)
     receipt = {
-        **old, "source": str(source), "revision": rev, "release": candidate,
+        **old, "source": str(source), "revision": rev, "release": candidate, "command": CLI_NAME,
         "snapshot": prior_config.name,
-        "previous": {"release": old["release"], "revision": old["revision"]} if "release" in old else None,
+        "previous": release_record(old) if "release" in old else None,
         "unit_files": {name: (UNITS / name).read_text() for name in SERVICE_NAMES},
     }
     if not CONFIG_FILE.exists():
-        prefs = config()
-        focuslife = source.parent
-        if focuslife.name == "FocusLife" and (focuslife / "backend").is_dir():
-            prefs["projects"] = [{"name": "FocusLife", "path": str(focuslife)}]
-        save_config(prefs)
+        save_config(config())
     link_release(candidate)
     try:
         shortcuts(receipt)
@@ -299,6 +324,7 @@ def install(source):
             link_release(old["release"])
         raise
     write(INSTALLATION, receipt)
+    remove_owned(LEGACY_BIN, WRAPPER)
     audit("Basalto instalado", revision=rev)
     print("Basalto instalado na conta da sessão gráfica.")
     print("Atalhos:", ", ".join(receipt["shortcuts"].values()))
@@ -333,9 +359,8 @@ def uninstall():
         profiles.set_strv("list", [item for item in identifiers if item != DROPDOWN_PROFILE])
         Gio.Settings.sync()
     app = APPLICATIONS / "basalto-control.desktop"
-    for path, content in ((app, APP_ENTRY.format(binary=BIN)), (BIN, WRAPPER)):
-        if path.is_file() and not path.is_symlink() and path.read_text() == content:
-            path.unlink()
+    for path, content in ((app, APP_ENTRY.format(binary=BIN)), (BIN, WRAPPER), (LEGACY_BIN, WRAPPER)):
+        remove_owned(path, content)
     run("systemctl", "--user", "daemon-reload")
     INSTALLATION.unlink()
     audit("Basalto desinstalado")
