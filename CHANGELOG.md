@@ -1,5 +1,12 @@
 # Alterações
 
+## Refinamento do Terminal Basalto
+
+- Controles circulares com ícones de hover e foco, margens de 18 px e paleta consistente.
+- Prompt segmentado com JetBrainsMono Nerd Font Mono a 12 pt, rótulo visual e linha de comando própria.
+- Ajuda agrupada em quadros responsivos sobre o fundo nativo do VTE.
+- Atualização do visual com recuperação da configuração anterior por etapas.
+
 ## 0.1.2
 
 - A identidade **Lz** passa a ser usada em toda a interface, no tema e nos perfis do Terminal.

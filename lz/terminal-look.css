@@ -1,32 +1,60 @@
 terminal-window headerbar.titlebar {
     min-height: 32px;
     padding: 5px 11px;
-    background-color: #192a42;
-    background-image: linear-gradient(to right, #1b3550, #1d2d49 58%, #172438);
-    border-bottom: 1px solid #4a5e7d;
+    background-color: #1b293b;
+    background-image: none;
+    border-bottom: 1px solid #344960;
 }
 
 terminal-window headerbar.titlebar .title {
-    color: #eef5ff;
+    color: #c5d0df;
 }
 
-terminal-window headerbar button.titlebutton.close {
-    background-color: #f18b9a;
-    color: #2e1522;
+terminal-window headerbar button.titlebutton:not(.appmenu),
+terminal-window headerbar button.titlebutton:not(.appmenu):backdrop {
+    min-width: 26px;
+    min-height: 26px;
+    margin: 0 1px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    box-shadow: none;
+    background-color: transparent;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 14px 14px;
+    color: #132033;
 }
 
-terminal-window headerbar button.titlebutton.minimize {
-    background-color: #fac788;
-    color: #312217;
+terminal-window headerbar button.titlebutton:not(.appmenu).close {
+    background-image: radial-gradient(circle closest-side, #e88f9f 94%, transparent 100%);
 }
 
-terminal-window headerbar button.titlebutton.maximize {
-    background-color: #62d9a4;
-    color: #102a23;
+terminal-window headerbar button.titlebutton:not(.appmenu).minimize {
+    background-image: radial-gradient(circle closest-side, #e9be89 94%, transparent 100%);
+}
+
+terminal-window headerbar button.titlebutton:not(.appmenu).maximize {
+    background-image: radial-gradient(circle closest-side, #76cdb1 94%, transparent 100%);
+}
+
+terminal-window headerbar button.titlebutton:not(.appmenu) image {
+    opacity: 0;
+    -gtk-icon-shadow: none;
+}
+
+terminal-window headerbar button.titlebutton:not(.appmenu):hover image,
+terminal-window headerbar button.titlebutton:not(.appmenu):focus-visible image,
+terminal-window headerbar button.titlebutton:not(.appmenu):active image {
+    opacity: 1;
+}
+
+terminal-window headerbar button.titlebutton:not(.appmenu):focus-visible {
+    border-color: #76e0d1;
 }
 
 terminal-window headerbar button.image-button:not(.titlebutton) {
-    color: #d4e0f1;
+    color: #c5d0df;
 }
 
 terminal-window headerbar button.image-button:not(.titlebutton):hover,
@@ -36,13 +64,13 @@ terminal-window headerbar button.image-button:not(.titlebutton):focus-visible {
 }
 
 terminal-window vte-terminal {
-    padding: 8px 12px;
+    padding: 18px;
 }
 
 terminal-window scrollbar.vertical {
-    background-color: #15243a;
+    background-color: #0d1521;
 }
 
 terminal-window scrollbar.vertical slider {
-    background-color: #475e7e;
+    background-color: #435c75;
 }

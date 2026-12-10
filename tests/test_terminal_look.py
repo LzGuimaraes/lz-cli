@@ -23,9 +23,12 @@ class HelpView(unittest.TestCase):
         with patch.dict(os.environ, {"TERM": "xterm-256color"}, clear=True):
             output = TerminalOutput()
             parser().print_help(output)
-            self.assertIn("\x1b[", output.getvalue())
-            self.assertIn("Ferramentas do desktop Lz", output.getvalue())
-            self.assertIn("Ajuda por comando", output.getvalue())
+            colored = output.getvalue()
+            self.assertIn("\x1b[", colored)
+            self.assertIn("BASALTO", colored)
+            self.assertIn("PRODUTIVIDADE", colored)
+            self.assertIn("lz <comando> --help", colored)
+            self.assertNotIn(";48;", colored)
             plain = io.StringIO()
             parser().print_help(plain)
             self.assertNotIn("\x1b[", plain.getvalue())
@@ -36,11 +39,13 @@ class HelpView(unittest.TestCase):
 
     def test_table_fits_available_columns(self):
         controls = re.compile(r"\x1b\[[0-9;]*m")
-        for width in (42, 60, 102, 120):
+        for width in (42, 60, 91, 92, 102, 120, 160):
             with self.subTest(width=width):
                 lines = controls.sub("", render(parser().commands, width)).splitlines()
                 self.assertLessEqual(max(map(len, lines)), width)
                 self.assertTrue(any("clipboard" in line for line in lines))
+                for name, _ in parser().commands:
+                    self.assertRegex("\n".join(lines), r"│\s+" + re.escape(name) + r"\s+│")
                 if width >= 102:
                     self.assertLessEqual(len(lines), 36)
 
@@ -65,14 +70,26 @@ profile = style.settings_for(profile_id)
 profile.set_string('background-color', '#112233')
 zsh = base / '.zshrc'
 zsh.write_text('# configuração existente\\n')
-with patch.object(style, 'BACKUP', base / 'state/style.json'), patch.object(style, 'CONFIG', base / 'config/lz'), patch.object(style, 'HOME', base), patch.object(style, 'audit'):
+with patch.object(style, 'BACKUP', base / 'state/style.json'), patch.object(style, 'CONFIG', base / 'config/lz'), patch.object(style, 'HOME', base), patch.object(style, 'audit'), patch.object(style, 'has_nerd_font', return_value=True):
+    previous = '\\n# Início do visual lz\\nPROMPT=anterior\\n# Fim do visual lz\\n'
+    previous_css = '\\n/* Início do visual lz */\\n/* anterior */\\n/* Fim do visual lz */\\n'
+    css = base / 'config/gtk-3.0/gtk.css'
+    css.parent.mkdir(parents=True)
+    css.write_text(previous_css)
+    zsh.write_text(zsh.read_text() + previous)
+    style.write(style.BACKUP, {'profiles': {profile_id: {'background-color': None}}, 'existed': {'gtk.css': False, '.zshrc': True}})
     style.apply_style()
-    assert profile.get_string('background-color') == '#0B1424'
-    assert '# Início do visual lz' in zsh.read_text()
+    assert profile.get_string('background-color') == '#0D1521'
+    assert profile.get_string('font') == 'JetBrainsMono Nerd Font Mono 12'
+    assert 'luiz@basalto' in zsh.read_text()
+    assert '' in zsh.read_text()
     style.restore_style()
     assert profile.get_string('background-color') == '#112233'
+    assert zsh.read_text().endswith(previous)
+    assert css.read_text() == previous_css
+    style.restore_style()
     assert zsh.read_text() == '# configuração existente\\n'
-    assert not (base / 'config/gtk-3.0/gtk.css').exists()
+    assert not css.exists()
 """, directory],
                 env={**os.environ, "GSETTINGS_BACKEND": "memory"}, capture_output=True, text=True,
             )

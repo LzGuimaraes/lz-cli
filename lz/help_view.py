@@ -8,26 +8,28 @@ import textwrap
 
 
 RESET = "\x1b[0m"
-TEXT = "234;243;255"
-CYAN = "100;231;240"
-VIOLET = "201;172;255"
-BORDER = "93;132;169"
-TITLE_BG = "24;45;72"
-PANEL_BG = "15;28;47"
+TEXT = "197;208;223"
+CYAN = "118;224;209"
+MUTED = "137;161;185"
+BORDER = "82;112;139"
+CATEGORIES = (
+    ("SISTEMA", ("status", "doctor", "monitor")),
+    ("PERFIS", ("dev", "study", "gaming", "night")),
+    ("PRODUTIVIDADE", ("launcher", "gui", "terminal", "capture", "timer", "clipboard")),
+    ("MANUTENÇÃO", ("backup", "restore", "clean", "enable", "disable", "update", "rollback", "config")),
+    ("JANELAS E SESSÃO", ("window", "session")),
+    ("FERRAMENTAS DA CLI", ("help", "daemon")),
+)
 
 
-def color(text, foreground, *, background=None, bold=False):
+def color(text, foreground, *, bold=False):
     prefix = "1;" if bold else ""
     style = f"{prefix}38;2;{foreground}"
-    if background:
-        style += f";48;2;{background}"
     return f"\x1b[{style}m{text}{RESET}"
 
 
-def frame(title, rows, width):
-    marker_width = max(len(key) for key, _ in rows)
-    label_width = marker_width + 2
-    body_width = width - label_width - 5
+def frame(title, rows, width, marker_width):
+    body_width = width - marker_width - 7
     edge = lambda text: color(text, BORDER)
     caption = f" {title} "
     lines = [edge("╭─") + color(caption, TEXT, bold=True)
@@ -36,26 +38,57 @@ def frame(title, rows, width):
         wrapped = textwrap.wrap(description, body_width) or [""]
         for index, part in enumerate(wrapped):
             marker = name if index == 0 else ""
-            lines.append(
-                edge("│") + color(" " + marker.ljust(marker_width) + " ", CYAN, background=PANEL_BG, bold=True)
-                + color("│", BORDER, background=PANEL_BG)
-                + color(" " + part.ljust(body_width) + " ", TEXT, background=PANEL_BG) + edge("│")
-            )
+            lines.append(edge("│") + color(" " + marker.ljust(marker_width) + " ", CYAN, bold=True)
+                         + edge("│") + color(" " + part.ljust(body_width) + " ", TEXT) + edge("│"))
     lines.append(edge("╰" + "─" * (width - 2) + "╯"))
     return lines
 
 
+def grouped(commands):
+    remaining = dict(commands)
+    for category, names in CATEGORIES:
+        matches = [(name, remaining.pop(name)) for name in names if name in remaining]
+        if matches:
+            yield category, matches
+    if remaining:
+        yield "OUTROS COMANDOS", list(remaining.items())
+
+
+def columns(sections, width):
+    marker_width = max(len(name) for _, rows in sections for name, _ in rows)
+    if width < 92:
+        for title, rows in sections:
+            yield from frame(title, rows, width, marker_width)
+        return
+    gap = 3
+    left_width = (width - gap) // 2
+    right_width = width - gap - left_width
+    for index in range(0, len(sections), 2):
+        title, rows = sections[index]
+        left = frame(title, rows, left_width, marker_width)
+        if index + 1 == len(sections):
+            yield from left
+            break
+        title, rows = sections[index + 1]
+        right = frame(title, rows, right_width, marker_width)
+        for line in range(max(len(left), len(right))):
+            if line < len(right):
+                first = left[line] if line < len(left) else " " * left_width
+                yield first + " " * gap + right[line]
+            else:
+                yield left[line]
+
+
 def render(commands, width):
-    title = " lz "
-    subtitle = " Ferramentas do desktop Lz"
+    title = color("BASALTO", CYAN, bold=True)
+    signature = color("DESKTOP TOOLKIT / LZ CLI", MUTED)
+    usage = color("Uso", TEXT, bold=True) + "  lz <comando> [opções]"
     return "\n".join([
-        color("Uso", VIOLET, bold=True) + "  lz <comando> [opções]",
-        color(title, CYAN, background=TITLE_BG, bold=True)
-        + color(subtitle.ljust(width - len(title)), TEXT, background=TITLE_BG, bold=True),
-        "",
-        *frame("Comandos", commands, width),
-        *frame("Opções", [("-h, --help", "Mostrar esta ajuda"), ("--version", "Mostrar a versão instalada")], width),
-        color("Ajuda por comando", VIOLET, bold=True) + "  lz <comando> --help",
+        title + "  " + signature, usage, "",
+        *columns(list(grouped(commands)), width), "",
+        color("Opções", TEXT, bold=True) + "  " + color("-h, --help", CYAN) + "  ·  " + color("--version", CYAN),
+        color("Use", MUTED) + " " + color("lz <comando> --help", CYAN) + color(" para mais informações.", MUTED)
+        if width >= 50 else color("Ajuda", MUTED) + "  lz <comando> --help",
     ]) + "\n"
 
 
@@ -64,7 +97,7 @@ class ArgumentParser(argparse.ArgumentParser):
 
     def print_help(self, file=None):
         output = file if file is not None else sys.stdout
-        width = min(shutil.get_terminal_size().columns, 120)
+        width = min(shutil.get_terminal_size().columns, 160)
         is_interactive = output.isatty() and os.environ.get("TERM") not in {"dumb", ""}
         if not self.commands or not is_interactive or "NO_COLOR" in os.environ or width < 42:
             super().print_help(file)

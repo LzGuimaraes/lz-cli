@@ -4,51 +4,74 @@ import re
 from importlib.resources import files
 from types import SimpleNamespace
 
-from .core import CONFIG, HOME, STATE, LzError, audit, read, write
+from .core import CONFIG, HOME, STATE, LzError, audit, read, run, write
 from .install import owned_write, remove_owned
 from .windows import DROPDOWN_PROFILE
 
 
 BACKUP = STATE / "terminal-style.json"
 SCHEMA = "org.gnome.Terminal.Legacy.Profile"
+NERD_FONT = "JetBrainsMono Nerd Font Mono"
 PALETTE = [
-    "#19263A", "#F18998", "#75D9A2", "#F6C98C", "#83B8F0", "#CBB0F8", "#74DFEC", "#D8E7F8",
-    "#6E85A5", "#FFADB8", "#A8F1BE", "#FFE1AA", "#ADCEFF", "#E2C9FF", "#A4F4FB", "#F2F7FF",
+    "#0D1521", "#E88F9F", "#76E0D1", "#E9BE89", "#84B5E5", "#BCABEB", "#76E0D1", "#C5D0DF",
+    "#667E99", "#F4A8B4", "#A3EBD7", "#F2D4A1", "#A6CDF5", "#D8C9F6", "#A4F4EB", "#EDF4FC",
 ]
 COLORS = {
     "use-theme-colors": False,
     "use-system-font": False,
-    "font": "Ubuntu Sans Mono 11",
-    "foreground-color": "#EAF3FF",
-    "background-color": "#0B1424",
+    "font": "Ubuntu Sans Mono 12",
+    "foreground-color": "#C5D0DF",
+    "background-color": "#0D1521",
     "cursor-colors-set": True,
-    "cursor-background-color": "#DBEAFE",
-    "cursor-foreground-color": "#0B1424",
+    "cursor-background-color": "#76E0D1",
+    "cursor-foreground-color": "#0D1521",
     "highlight-colors-set": True,
     "highlight-background-color": "#294363",
     "highlight-foreground-color": "#F2F7FF",
     "palette": PALETTE,
 }
 SIZE = {"default-size-columns": 102, "default-size-rows": 38}
+TRANSPARENCY = {
+    "use-theme-transparency": False,
+    "use-transparent-background": True,
+    "background-transparency-percent": 4,
+}
 
 
-def targets():
+def has_nerd_font():
+    try:
+        matched = run("fc-match", "--format=%{family}", NERD_FONT, timeout=4).stdout
+    except LzError:
+        return False
+    return NERD_FONT in matched.split(",")
+
+
+def targets(nerd=False):
     data = files("lz")
     css = data.joinpath("terminal-look.css").read_text().rstrip()
     zsh = data.joinpath("terminal-prompt.zsh").read_text().rstrip()
+    left, right = ("", "") if nerd else ("▐", "▌")
+    zsh = zsh.replace("@CAP_LEFT@", left).replace("@CAP_RIGHT@", right)
     return {
         CONFIG.parent / "gtk-3.0/gtk.css": f"\n/* Início do visual lz */\n{css}\n/* Fim do visual lz */\n",
         HOME / ".zshrc": f"\n# Início do visual lz\n{zsh}\n# Fim do visual lz\n",
     }
 
 
-def selected_profiles():
+def selected_profiles(nerd):
     from gi.repository import Gio
     settings = Gio.Settings.new("org.gnome.Terminal.ProfilesList")
     default = settings.get_string("default")
     listed = settings.get_strv("list")
-    return {profile: {**COLORS, **(SIZE if profile == default else {})}
-            for profile in (default, DROPDOWN_PROFILE) if profile in listed and profile}
+    palette = {**COLORS, "font": f"{NERD_FONT} 12"} if nerd else COLORS
+    profiles = {profile: dict(palette) for profile in (default, DROPDOWN_PROFILE) if profile in listed and profile}
+    if default in profiles:
+        profiles[default].update(SIZE)
+        profile = settings_for(default)
+        keys = profile.props.settings_schema
+        if all(keys.has_key(key) and profile.is_writable(key) for key in TRANSPARENCY):
+            profiles[default].update(TRANSPARENCY)
+    return profiles
 
 
 def settings_for(profile):
@@ -75,7 +98,7 @@ def recover_profile_settings(profiles):
     for profile, keys in profiles.items():
         settings = settings_for(profile)
         for key, value in keys.items():
-            if key not in COLORS and key not in SIZE:
+            if key not in COLORS and key not in SIZE and key not in TRANSPARENCY:
                 raise LzError("O registro contém uma preferência fora do visual lz.")
             if value is None:
                 settings.reset(key)
@@ -94,17 +117,39 @@ def file_info(path):
                            mode=path.stat().st_mode & 0o777 if path.exists() else 0o644)
 
 
+def managed_block(text, template):
+    lines = template.strip("\n").splitlines()
+    start, end = f"\n{lines[0]}\n", f"\n{lines[-1]}\n"
+    index = text.find(start)
+    if index < 0 and end not in text:
+        return None
+    if index < 0 or text.count(start) != 1 or text.count(end) != 1:
+        raise LzError("Os delimitadores do visual lz foram editados.")
+    last = text.find(end, index)
+    if last < 0:
+        raise LzError("O bloco do visual lz está incompleto.")
+    return text[index:last + len(end)]
+
+
+def existing_blocks(originals, templates, record):
+    blocks = {path: managed_block(info.text, templates[path]) for path, info in originals.items()}
+    saved = record.get("files", {}) if record else {}
+    for path, block in blocks.items():
+        if (bool(record) != bool(block)) or (saved and saved[path.name]["applied"] != block):
+            raise LzError("O bloco do visual lz foi editado. Confira a configuração antes de alterar o tema.")
+    return blocks
+
+
 def apply_style():
-    blocks = targets()
-    if BACKUP.exists():
-        if any(block not in file_info(path).text for path, block in blocks.items()):
-            raise LzError("O bloco do visual lz foi editado. Confira a configuração antes de reaplicar.")
+    nerd = has_nerd_font()
+    blocks = targets(nerd)
+    record = read(BACKUP, {})
+    originals = {path: file_info(path) for path in blocks}
+    active = existing_blocks(originals, blocks, record)
+    if active == blocks and record.get("files"):
         print("O visual lz já está aplicado ao Terminal.")
         return
-    originals = {path: file_info(path) for path in blocks}
-    if any(block in originals[path].text for path, block in blocks.items()):
-        raise LzError("Já existe um bloco do visual lz sem registro de instalação.")
-    profiles = selected_profiles()
+    profiles = selected_profiles(nerd)
     if not profiles:
         raise LzError("Nenhum perfil ativo do GNOME Terminal foi encontrado.")
     previous = {}
@@ -116,19 +161,23 @@ def apply_style():
                 raise LzError(f"O GNOME bloqueou a preferência {key}.")
             value = settings.get_user_value(key)
             previous[profile][key] = value.print_(True) if value is not None else None
-    written = []
+    written = {}
     try:
         for path, block in blocks.items():
             info = originals[path]
-            owned_write(path, info.text + block, old=info.text, mode=info.mode)
-            written.append(path)
+            content = info.text.replace(active[path], block, 1) if active[path] else info.text + block
+            owned_write(path, content, old=info.text, mode=info.mode)
+            written[path] = content
         apply_profile_settings(profiles)
-        write(BACKUP, {"profiles": previous, "existed": {path.name: info.existed for path, info in originals.items()}})
+        write(BACKUP, {"profiles": previous, "previous_record": record, "files": {
+            path.name: {"existed": info.existed, "previous": active[path], "applied": blocks[path]}
+            for path, info in originals.items()
+        }})
     except Exception:
         recover_profile_settings(previous)
         for path in reversed(written):
             info = originals[path]
-            applied = info.text + blocks[path]
+            applied = written[path]
             if info.existed:
                 owned_write(path, info.text, old=applied, mode=info.mode)
             else:
@@ -144,16 +193,19 @@ def restore_style():
         raise LzError("O visual lz ainda não está registrado.")
     blocks = targets()
     originals = {path: file_info(path) for path in blocks}
-    if any(block not in originals[path].text for path, block in blocks.items()):
-        raise LzError("O bloco do visual lz foi editado. Confira a configuração antes de restaurar.")
+    active = existing_blocks(originals, blocks, record)
     recover_profile_settings(record["profiles"])
-    for path, block in blocks.items():
+    for path, block in active.items():
         info = originals[path]
-        remainder = info.text.replace(block, "", 1)
-        if remainder or record["existed"][path.name]:
+        saved = record.get("files", {}).get(path.name, {})
+        remainder = info.text.replace(block, saved.get("previous") or "", 1)
+        if remainder or saved.get("existed", record.get("existed", {}).get(path.name)):
             owned_write(path, remainder, old=info.text, mode=info.mode)
         else:
             remove_owned(path, info.text)
-    BACKUP.unlink()
+    if record.get("previous_record"):
+        write(BACKUP, record["previous_record"])
+    else:
+        BACKUP.unlink()
     audit("visual anterior do terminal restaurado")
     print("Aparência anterior do Terminal restaurada.")
