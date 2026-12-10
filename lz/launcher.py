@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import Thread
 
 from . import clipboard, search, system
-from .core import BasaltoError, audit, config, launch
+from .core import LzError, audit, config, launch
 from .ui_base import Gdk, Gio, GLib, Gtk, attach_style, confirm, guard, label, message, vertical
 
 
@@ -28,14 +28,14 @@ PROFILES = {"Desenvolvimento": "development", "Estudo": "study", "Jogos": "gamin
 
 class Launcher(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Central de comandos Basalto")
+        super().__init__(title="Central de comandos Lz")
         self.set_decorated(False)
         self.set_skip_taskbar_hint(True)
         self.set_keep_above(True)
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.set_default_size(620, 500)
         self.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
-        self.get_style_context().add_class("basalto")
+        self.get_style_context().add_class("lz")
         self.apps = sorted((app for app in Gio.AppInfo.get_all() if app.should_show() and app.get_id()),
                            key=lambda item: item.get_display_name().casefold())
         self.sequence = 0
@@ -44,7 +44,7 @@ class Launcher(Gtk.Window):
         try:
             from .windows import Desktop
             self.active_xid = Desktop().active().get_xid()
-        except BasaltoError:
+        except LzError:
             pass
         content = vertical(10, 14)
         self.entry = Gtk.Entry(placeholder_text="Buscar ou executar…")
@@ -84,7 +84,7 @@ class Launcher(Gtk.Window):
                    lambda: self.entry.set_text("clip: "), True),
             Result("Perfis", "Desenvolvimento, estudo, jogos e modo noturno", "preferences-system-symbolic",
                    lambda: self.entry.set_text("perfil: "), True),
-            Result("Controle do Basalto", "Métricas, ferramentas e configurações", "utilities-system-monitor-symbolic",
+            Result("Controle do Lz", "Métricas, ferramentas e configurações", "utilities-system-monitor-symbolic",
                    lambda: self.builtin("gui")),
             Result("Recorte de tela", "Capturar uma região", "camera-photo-symbolic", lambda: self.builtin("capture")),
         ]
@@ -136,7 +136,7 @@ class Launcher(Gtk.Window):
                 result = search.calculate(expression)
                 self.render([Result(result, "Enter para copiar", "accessories-calculator-symbolic",
                                     lambda: clipboard.copy_text(result))])
-            except BasaltoError as exc:
+            except LzError as exc:
                 self.render([])
                 self.hint.set_text(str(exc))
             return
@@ -223,7 +223,7 @@ class Launcher(Gtk.Window):
             self.updated(self.entry)
 
     def custom(self, name, argv):
-        if confirm(self, f"Executar {name}?", "Confirme a execução do comando configurado no Basalto."):
+        if confirm(self, f"Executar {name}?", "Confirme a execução do comando configurado no Lz."):
             launch(argv)
             audit("comando personalizado")
             self.destroy()

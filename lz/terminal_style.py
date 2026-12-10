@@ -4,7 +4,7 @@ import re
 from importlib.resources import files
 from types import SimpleNamespace
 
-from .core import CONFIG, HOME, STATE, BasaltoError, audit, read, write
+from .core import CONFIG, HOME, STATE, LzError, audit, read, write
 from .install import owned_write, remove_owned
 from .windows import DROPDOWN_PROFILE
 
@@ -33,7 +33,7 @@ SIZE = {"default-size-columns": 102, "default-size-rows": 38}
 
 
 def targets():
-    data = files("basalto")
+    data = files("lz")
     css = data.joinpath("terminal-look.css").read_text().rstrip()
     zsh = data.joinpath("terminal-prompt.zsh").read_text().rstrip()
     return {
@@ -54,7 +54,7 @@ def selected_profiles():
 def settings_for(profile):
     from gi.repository import Gio
     if not re.fullmatch(r"[a-f0-9-]{36}", profile):
-        raise BasaltoError("Identificador de perfil do Terminal inválido.")
+        raise LzError("Identificador de perfil do Terminal inválido.")
     path = f"/org/gnome/terminal/legacy/profiles:/:{profile}/"
     return Gio.Settings.new_with_path(SCHEMA, path)
 
@@ -66,7 +66,7 @@ def apply_profile_settings(profiles):
         for key, value in keys.items():
             variant = GLib.Variant(settings.get_value(key).get_type_string(), value)
             if not settings.set_value(key, variant):
-                raise BasaltoError(f"Não foi possível aplicar {key} ao perfil do Terminal.")
+                raise LzError(f"Não foi possível aplicar {key} ao perfil do Terminal.")
     Gio.Settings.sync()
 
 
@@ -76,20 +76,20 @@ def recover_profile_settings(profiles):
         settings = settings_for(profile)
         for key, value in keys.items():
             if key not in COLORS and key not in SIZE:
-                raise BasaltoError("O registro contém uma preferência fora do visual lz.")
+                raise LzError("O registro contém uma preferência fora do visual lz.")
             if value is None:
                 settings.reset(key)
                 continue
             current = settings.get_value(key)
             restored = GLib.Variant.parse(current.get_type(), value, None, None)
             if not settings.set_value(key, restored):
-                raise BasaltoError(f"Não foi possível restaurar {key} no Terminal.")
+                raise LzError(f"Não foi possível restaurar {key} no Terminal.")
     Gio.Settings.sync()
 
 
 def file_info(path):
     if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise BasaltoError(f"Destino não regular: {path}")
+        raise LzError(f"Destino não regular: {path}")
     return SimpleNamespace(existed=path.exists(), text=path.read_text() if path.exists() else "",
                            mode=path.stat().st_mode & 0o777 if path.exists() else 0o644)
 
@@ -98,22 +98,22 @@ def apply_style():
     blocks = targets()
     if BACKUP.exists():
         if any(block not in file_info(path).text for path, block in blocks.items()):
-            raise BasaltoError("O bloco do visual lz foi editado. Confira a configuração antes de reaplicar.")
+            raise LzError("O bloco do visual lz foi editado. Confira a configuração antes de reaplicar.")
         print("O visual lz já está aplicado ao Terminal.")
         return
     originals = {path: file_info(path) for path in blocks}
     if any(block in originals[path].text for path, block in blocks.items()):
-        raise BasaltoError("Já existe um bloco do visual lz sem registro de instalação.")
+        raise LzError("Já existe um bloco do visual lz sem registro de instalação.")
     profiles = selected_profiles()
     if not profiles:
-        raise BasaltoError("Nenhum perfil ativo do GNOME Terminal foi encontrado.")
+        raise LzError("Nenhum perfil ativo do GNOME Terminal foi encontrado.")
     previous = {}
     for profile, keys in profiles.items():
         settings = settings_for(profile)
         previous[profile] = {}
         for key in keys:
             if not settings.is_writable(key):
-                raise BasaltoError(f"O GNOME bloqueou a preferência {key}.")
+                raise LzError(f"O GNOME bloqueou a preferência {key}.")
             value = settings.get_user_value(key)
             previous[profile][key] = value.print_(True) if value is not None else None
     written = []
@@ -141,11 +141,11 @@ def apply_style():
 def restore_style():
     record = read(BACKUP, {})
     if not record:
-        raise BasaltoError("O visual lz ainda não está registrado.")
+        raise LzError("O visual lz ainda não está registrado.")
     blocks = targets()
     originals = {path: file_info(path) for path in blocks}
     if any(block not in originals[path].text for path, block in blocks.items()):
-        raise BasaltoError("O bloco do visual lz foi editado. Confira a configuração antes de restaurar.")
+        raise LzError("O bloco do visual lz foi editado. Confira a configuração antes de restaurar.")
     recover_profile_settings(record["profiles"])
     for path, block in blocks.items():
         info = originals[path]

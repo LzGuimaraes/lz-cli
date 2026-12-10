@@ -1,5 +1,10 @@
 # Alterações
 
+## 0.1.2
+
+- A identidade **Lz** passa a ser usada em toda a interface, no tema e nos perfis do Terminal.
+- O instalador migra as instalações anteriores para os caminhos Lz, preservando dados, atalhos e preferências.
+
 ## Aparência do Terminal
 
 - Ajuda de primeiro nível com tabelas adaptáveis, cor interativa e fallback para texto.

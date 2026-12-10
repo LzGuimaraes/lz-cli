@@ -5,7 +5,7 @@ import time
 
 from . import clipboard, system
 from .cli import FEATURES, change_feature, executable
-from .core import (BasaltoError, CONFIG_FILE, STATE, backups, config, import_config, launch, read,
+from .core import (LzError, CONFIG_FILE, STATE, backups, config, import_config, launch, read,
                    restore, run, save_config, snapshot, write)
 from .daemon import CORNER_ACTIONS, CORNERS
 from .ui_base import (GLib, Gtk, action, attach_style, confirm, guard, in_background, label,
@@ -28,10 +28,10 @@ def buttons(parent, items, width=3):
 
 class Control(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Basalto Control Center")
+        super().__init__(title="Lz Control Center")
         self.set_default_size(1050, 660)
-        self.set_wmclass("basalto-control", "Basalto")
-        self.get_style_context().add_class("basalto")
+        self.set_wmclass("lz-control", "Lz")
+        self.get_style_context().add_class("lz")
         self.feedback = label("Sessão local", "feedback")
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=125)
         self.stack.set_vhomogeneous(False)
@@ -45,7 +45,7 @@ class Control(Gtk.Window):
         self.nav.connect("changed", lambda widget: self.stack.set_visible_child_name(widget.get_active_id())
                          if widget.get_active_id() else None)
         self.stack.connect("notify::visible-child-name", lambda *_: self.sync_nav())
-        header = Gtk.HeaderBar(show_close_button=True, title="Basalto")
+        header = Gtk.HeaderBar(show_close_button=True, title="Lz")
         header.pack_end(action("Central de comandos", lambda: self.open("launcher"), self))
         self.set_titlebar(header)
         for name, title, page in (
@@ -130,7 +130,7 @@ class Control(Gtk.Window):
         box.pack_start(buttons(self, [
             ("Recortar tela", lambda: self.open("capture")),
             ("Temporizador", lambda: self.open("timer")),
-            ("Configurações do Basalto", self.config_editor),
+            ("Configurações do Lz", self.config_editor),
             ("Monitores do GNOME", lambda: launch(["gnome-control-center", "display"])),
         ], 2), False, False, 0)
         self.session_summary = label("", "muted", True)
@@ -171,7 +171,7 @@ class Control(Gtk.Window):
         box.pack_start(label("Recursos da sessão"), False, False, 4)
         for feature, title in (("circular", "Passagem do mouse pelas bordas"), ("desktop", "Cantos e tarefas agendadas"),
                                ("launcher", "Central de comandos"), ("windows", "Gestão de janelas"),
-                               ("terminal", "Terminal flutuante"), ("capture", "Capturas do Basalto"),
+                               ("terminal", "Terminal flutuante"), ("capture", "Capturas do Lz"),
                                ("audio", "Controles de áudio"), ("downloads", "Organização de Downloads")):
             is_active = (system.optional("systemctl", "--user", "is-active", FEATURES[feature]) == "active"
                          if feature in FEATURES else config()["features"].get(feature, True))
@@ -229,7 +229,7 @@ class Control(Gtk.Window):
     def toggle_feature(self, widget, feature, active):
         try:
             change_feature(feature, active)
-        except BasaltoError as exc:
+        except LzError as exc:
             message(self, "Não foi possível alterar o recurso", str(exc))
             return True
         self.feedback.set_text("Recurso ativado." if active else "Recurso desativado.")
@@ -491,12 +491,12 @@ class Control(Gtk.Window):
             in_background(self, lambda: restore(name, desktop), self.snapshot_done)
 
     def config_file(self, importing):
-        dialog = Gtk.FileChooserDialog(title="Configuração do Basalto", transient_for=self,
+        dialog = Gtk.FileChooserDialog(title="Configuração do Lz", transient_for=self,
                                        action=Gtk.FileChooserAction.OPEN if importing else Gtk.FileChooserAction.SAVE)
         dialog.add_button("Cancelar", Gtk.ResponseType.CANCEL)
         dialog.add_button("Abrir" if importing else "Salvar", Gtk.ResponseType.OK)
         if not importing:
-            dialog.set_current_name("basalto-config.json")
+            dialog.set_current_name("lz-config.json")
         file = dialog.get_file() if dialog.run() == Gtk.ResponseType.OK else None
         dialog.destroy()
         if file:
@@ -505,11 +505,11 @@ class Control(Gtk.Window):
             if importing:
                 incoming = read(path)
                 if not isinstance(incoming, dict):
-                    raise BasaltoError("O arquivo precisa conter um objeto JSON.")
-                if confirm(self, "Substituir as preferências do Basalto?"):
+                    raise LzError("O arquivo precisa conter um objeto JSON.")
+                if confirm(self, "Substituir as preferências do Lz?"):
                     import_config(incoming)
             elif path.exists() or path.is_symlink():
-                raise BasaltoError("Escolha um destino que ainda não exista.")
+                raise LzError("Escolha um destino que ainda não exista.")
             else:
                 write(path, config())
 
@@ -523,8 +523,8 @@ def show():
 
 def show_timer():
     attach_style()
-    window = Gtk.Window(title="Temporizador Basalto")
-    window.get_style_context().add_class("basalto")
+    window = Gtk.Window(title="Temporizador Lz")
+    window.get_style_context().add_class("lz")
     window.set_default_size(390, 205)
     box = vertical(12, 20)
     box.pack_start(label("Tempo de foco", "section-title"), False, False, 0)
@@ -546,7 +546,7 @@ def show_timer():
             timer.set_text(f"{remaining // 60:02d}:{remaining % 60:02d}")
             if state["seconds"] is not None and remaining == 0:
                 state["start"] = None
-                launch(["notify-send", "Basalto", "Seu tempo de foco terminou."])
+                launch(["notify-send", "Lz", "Seu tempo de foco terminou."])
         return True
     box.pack_start(buttons(window, [("Pomodoro", lambda: start(minutes.get_value_as_int() * 60)),
                                     ("Cronômetro", start), ("Parar", reset)]), False, False, 0)

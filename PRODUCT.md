@@ -1,4 +1,4 @@
-# Basalto
+# Lz
 
 Ambiente pessoal para desenvolver, estudar, jogar e usar o Ubuntu à noite. O proprietário quer abrir ferramentas e recuperar o estado do desktop com poucos passos. A instalação existente usa GNOME 48 e X11 em dois monitores.
 

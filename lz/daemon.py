@@ -5,7 +5,7 @@ import subprocess
 import time
 from datetime import datetime
 
-from .core import BasaltoError, config, launch, read
+from .core import LzError, config, launch, read
 from .system import PROFILE_STATE, activate_profile, move_downloads, profile_off
 
 
@@ -62,11 +62,11 @@ def shell_key(key):
     xtest.XTestFakeKeyEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
     session = x11.XOpenDisplay(None)
     if not session:
-        raise BasaltoError("Atalho disponível apenas na sessão X11.")
+        raise LzError("Atalho disponível apenas na sessão X11.")
     try:
         codes = [x11.XKeysymToKeycode(session, x11.XStringToKeysym(name.encode())) for name in key.split("+")]
         if not all(codes):
-            raise BasaltoError("O GNOME não expõe o atalho neste teclado.")
+            raise LzError("O GNOME não expõe o atalho neste teclado.")
         for code in codes:
             xtest.XTestFakeKeyEvent(session, code, 1, 0)
         for code in reversed(codes):
@@ -87,7 +87,7 @@ def serve():
         try:
             from .windows import Desktop
             desktop = Desktop()
-        except BasaltoError:
+        except LzError:
             pass
     preferences = config()
     chosen, began, triggered = None, 0, False
@@ -97,7 +97,7 @@ def serve():
         nonlocal preferences
         try:
             preferences = config()
-        except BasaltoError as exc:
+        except LzError as exc:
             print(str(exc), flush=True)
         return True
 
@@ -119,7 +119,7 @@ def serve():
             if command in CORNER_ACTIONS:
                 try:
                     corner_action(command)
-                except BasaltoError as exc:
+                except LzError as exc:
                     print(str(exc), flush=True)
         return True
 
@@ -149,7 +149,7 @@ def serve():
                 move_downloads()
             if desktop and prefs["session"].get("automatic_snapshot"):
                 launch([executable(), "session", "save", "automatica"])
-        except (BasaltoError, OSError, ValueError) as exc:
+        except (LzError, OSError, ValueError) as exc:
             print(str(exc), flush=True)
         return True
 
@@ -164,12 +164,12 @@ def serve():
             def arrange():
                 if window.get_window_type() != desktop.Wnck.WindowType.NORMAL or window.is_skip_tasklist():
                     return False
-                if (window.get_class_instance_name() or "").lower().startswith("basalto"):
+                if (window.get_class_instance_name() or "").lower().startswith("lz"):
                     return False
                 x, y, width, height = window.get_geometry()
                 try:
                     desktop.tile(count, monitor=desktop.monitor_at(x + width // 2, y + height // 2))
-                except BasaltoError:
+                except LzError:
                     pass
                 return False
             GLib.timeout_add(400, arrange)

@@ -1,31 +1,31 @@
-.basalto {
+.lz {
     background-color: #101c23;
     color: #e3eef0;
     font-family: "Ubuntu", sans-serif;
 }
 
-.basalto .surface, .basalto .result-list {
+.lz .surface, .lz .result-list {
     background-color: #172830;
     border-radius: 12px;
 }
 
-.basalto .section-title {
+.lz .section-title {
     font-size: 25px;
     font-weight: 700;
     color: #edf5f6;
 }
 
-.basalto .subtitle, .basalto .muted {
+.lz .subtitle, .lz .muted {
     color: #a9bec5;
 }
 
-.basalto .metric {
+.lz .metric {
     font-size: 23px;
     font-weight: 700;
     color: #a3e2db;
 }
 
-.basalto .launcher-entry {
+.lz .launcher-entry {
     background: #1c313a;
     color: #f0f8f8;
     border: 1px solid #4b777e;
@@ -34,44 +34,44 @@
     font-size: 15px;
 }
 
-.basalto .result-list row {
+.lz .result-list row {
     color: #e3eef0;
     padding: 7px 10px;
     border-radius: 8px;
 }
 
-.basalto .result-list row:hover {
+.lz .result-list row:hover {
     background-color: #233b45;
 }
 
-.basalto .result-list row:selected {
+.lz .result-list row:selected {
     background-color: #2c514f;
     color: #f1fcfb;
 }
 
-.basalto .result-icon {
+.lz .result-icon {
     color: #90dace;
 }
 
-.basalto .sidebar {
+.lz .sidebar {
     background: #132229;
     border-right: 1px solid #2b4149;
 }
 
-.basalto button.suggested-action {
+.lz button.suggested-action {
     background: #2b6564;
     color: #f2fafa;
 }
 
-.basalto .feedback {
+.lz .feedback {
     color: #b3d8d5;
 }
 
-.basalto-shade {
+.lz-shade {
     background-color: rgba(4, 12, 16, 0.60);
 }
 
-.basalto-selection {
+.lz-selection {
     background-color: transparent;
     border: 2px solid #8bd9d2;
 }

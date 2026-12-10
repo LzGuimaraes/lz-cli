@@ -1,0 +1,7 @@
+{
+  "uuid": "lz@local",
+  "name": "Lz",
+  "description": "Atalhos para as ferramentas locais do Lz",
+  "shell-version": ["48"],
+  "version": 1
+}

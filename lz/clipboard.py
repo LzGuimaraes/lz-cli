@@ -8,7 +8,7 @@ import time
 from contextlib import contextmanager
 from xml.etree import ElementTree
 
-from .core import BasaltoError, STATE, config, private_dir, save_config
+from .core import LzError, STATE, config, private_dir, save_config
 
 
 MAX_TEXT = 256 * 1024
@@ -44,7 +44,7 @@ def database():
     private_dir(STATE)
     path = STATE / "clipboard.sqlite"
     if path.is_symlink():
-        raise BasaltoError("O banco do clipboard precisa ser um arquivo local.")
+        raise LzError("O banco do clipboard precisa ser um arquivo local.")
     path.touch(mode=0o600, exist_ok=True)
     path.chmod(0o600)
     connection = sqlite3.connect(path, timeout=2)
@@ -106,7 +106,7 @@ def detail(identity):
     with database() as db:
         row = db.execute("SELECT * FROM items WHERE id = ?", (identity,)).fetchone()
     if not row:
-        raise BasaltoError("O histórico já não contém esse item.")
+        raise LzError("O histórico já não contém esse item.")
     return dict(row)
 
 
@@ -115,7 +115,7 @@ def pin(identity):
         count = db.execute("SELECT count(*) FROM items WHERE pinned = 1").fetchone()[0]
         row = db.execute("SELECT pinned FROM items WHERE id = ?", (identity,)).fetchone()
         if row and not row[0] and count >= 50:
-            raise BasaltoError("O limite é de 50 favoritos.")
+            raise LzError("O limite é de 50 favoritos.")
         db.execute("UPDATE items SET pinned = 1-pinned WHERE id = ?", (identity,))
 
 
@@ -142,14 +142,14 @@ def format_text(value, mode):
             return json.dumps(json.loads(value), ensure_ascii=False, indent=2)
         if mode == "xml":
             if re.search(r"<!\s*(DOCTYPE|ENTITY)", value, re.IGNORECASE):
-                raise BasaltoError("O formatador XML aceita documentos sem DTD ou entidades.")
+                raise LzError("O formatador XML aceita documentos sem DTD ou entidades.")
             parsed = ElementTree.fromstring(value, parser=ElementTree.XMLParser(
                 target=ElementTree.TreeBuilder(insert_comments=True, insert_pis=True),
             ))
             if any(element.text and element.text.strip() and len(element) for element in parsed.iter()):
-                raise BasaltoError("O XML possui conteúdo misto. A formatação alteraria espaços significativos.")
+                raise LzError("O XML possui conteúdo misto. A formatação alteraria espaços significativos.")
             if any(child.tail and child.tail.strip() for child in parsed.iter()):
-                raise BasaltoError("O XML possui conteúdo misto. A formatação alteraria espaços significativos.")
+                raise LzError("O XML possui conteúdo misto. A formatação alteraria espaços significativos.")
             ElementTree.indent(parsed)
             return ElementTree.tostring(parsed, encoding="unicode")
         if mode == "sql":
@@ -161,8 +161,8 @@ def format_text(value, mode):
         if mode == "trim":
             return "\n".join(line.rstrip() for line in value.strip().splitlines())
     except (ValueError, ElementTree.ParseError) as exc:
-        raise BasaltoError(f"Texto inválido para {mode}.") from exc
-    raise BasaltoError("Transformação desconhecida.")
+        raise LzError(f"Texto inválido para {mode}.") from exc
+    raise LzError("Transformação desconhecida.")
 
 
 SQL_TOKEN = re.compile(
@@ -173,7 +173,7 @@ SQL_TOKEN = re.compile(
 
 def format_sql(value):
     if re.search(r"\$[A-Za-z_0-9]*\$|\\['\"]", value):
-        raise BasaltoError("O formatador SQL básico preserva apenas literais com aspas padrão.")
+        raise LzError("O formatador SQL básico preserva apenas literais com aspas padrão.")
     starts = {"SELECT", "FROM", "WHERE", "HAVING", "LIMIT", "OFFSET", "JOIN",
               "UNION", "VALUES", "RETURNING", "SET"}
     keywords = starts | {"AS", "AND", "OR", "IN", "IS", "NOT", "NULL", "DISTINCT",
@@ -201,7 +201,7 @@ def clipboard_object(selection=None):
     gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, Gtk
     if not Gtk.init_check()[0]:
-        raise BasaltoError("A área de transferência precisa da sessão gráfica.")
+        raise LzError("A área de transferência precisa da sessão gráfica.")
     return Gtk.Clipboard.get(Gdk.Atom.intern(selection, False) if selection else Gdk.SELECTION_CLIPBOARD)
 
 
@@ -228,7 +228,7 @@ def copy_item(identity):
 def watch(selection=None):
     import os
     if os.environ.get("XDG_SESSION_TYPE") != "x11":
-        raise BasaltoError("A leitura global do clipboard requer X11 nesta versão.")
+        raise LzError("A leitura global do clipboard requer X11 nesta versão.")
     clipboard = clipboard_object(selection)
     from gi.repository import GLib
     serial = 0

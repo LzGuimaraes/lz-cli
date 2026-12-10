@@ -11,10 +11,10 @@ from unittest.mock import patch
 
 from PIL import ImageGrab
 
-from basalto.control import Control
-from basalto.launcher import Launcher
-from basalto.ui_base import Gdk, Gtk, attach_style
-from basalto.windows import Desktop
+from lz.control import Control
+from lz.launcher import Launcher
+from lz.ui_base import Gdk, Gtk, attach_style
+from lz.windows import Desktop
 
 
 def events(duration=.25):
@@ -66,7 +66,7 @@ def main(directory):
     launcher.destroy()
     events()
 
-    demo = Gtk.Window(title="Validação de geometria Basalto")
+    demo = Gtk.Window(title="Validação de geometria Lz")
     demo.set_default_size(420, 240)
     demo.show_all()
     events()
@@ -80,10 +80,10 @@ def main(directory):
     events()
     assert original.is_above()
     group = (original.get_class_group_name() or "").lower()
-    with TemporaryDirectory(prefix="basalto-layout-teste-") as directory, \
-            patch("basalto.windows.STATE", Path(directory)), \
-            patch("basalto.windows.audit"), \
-            patch("basalto.windows.app_map", return_value={group: "basalto-control.desktop"}), \
+    with TemporaryDirectory(prefix="lz-layout-teste-") as directory, \
+            patch("lz.windows.STATE", Path(directory)), \
+            patch("lz.windows.audit"), \
+            patch("lz.windows.app_map", return_value={group: "lz-control.desktop"}), \
             patch.object(desktop, "arrangeable", return_value=[original]):
         assert desktop.session_save("teste") == 1
         desktop.set_geometry(original, (280, 420, 380, 220))

@@ -47,7 +47,7 @@ def frame(title, rows, width):
 
 def render(commands, width):
     title = " lz "
-    subtitle = " Ferramentas do desktop Basalto"
+    subtitle = " Ferramentas do desktop Lz"
     return "\n".join([
         color("Uso", VIOLET, bold=True) + "  lz <comando> [opções]",
         color(title, CYAN, background=TITLE_BG, bold=True)

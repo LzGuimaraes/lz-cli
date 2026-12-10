@@ -8,15 +8,15 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
-from .core import BasaltoError
+from .core import LzError
 
 
 def attach_style():
     ready, _ = Gtk.init_check()
     if not ready:
-        raise BasaltoError("Abra a interface a partir da sessão gráfica.")
+        raise LzError("Abra a interface a partir da sessão gráfica.")
     provider = Gtk.CssProvider()
-    provider.load_from_data(files("basalto").joinpath("style.css").read_bytes())
+    provider.load_from_data(files("lz").joinpath("style.css").read_bytes())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -61,7 +61,7 @@ def confirm(parent, title, detail=None):
 def guard(parent, fn):
     try:
         return fn()
-    except (BasaltoError, OSError, ValueError, GLib.Error) as exc:
+    except (LzError, OSError, ValueError, GLib.Error) as exc:
         error(parent, exc)
     return None
 

@@ -1,4 +1,4 @@
-"""Interface de linha de comando do Basalto."""
+"""Interface de linha de comando do Lz."""
 
 import json
 import os
@@ -6,15 +6,15 @@ import sys
 from pathlib import Path
 
 from . import CLI_NAME, __version__, clipboard, system
-from .core import (BasaltoError, DEFAULT, HOME, STATE, backups, config, import_config, read,
+from .core import (LzError, DEFAULT, HOME, STATE, backups, config, import_config, read,
                    require_feature, restore, run, save_config, snapshot, unit, write)
 from .help_view import ArgumentParser
 
 
 FEATURES = {
     "circular": "passagem-telas.service",
-    "clipboard": "basalto-clipboard.service",
-    "desktop": "basalto-desktop.service",
+    "clipboard": "lz-clipboard.service",
+    "desktop": "lz-desktop.service",
 }
 
 
@@ -31,9 +31,9 @@ def change_feature(feature, enabled):
         save_config(prefs)
         return
     if feature not in FEATURES:
-        raise BasaltoError("Recurso desconhecido: circular, clipboard ou desktop.")
+        raise LzError("Recurso desconhecido: circular, clipboard ou desktop.")
     if enabled and feature in {"clipboard", "circular"} and os.environ.get("XDG_SESSION_TYPE") != "x11":
-        raise BasaltoError("Este recurso requer uma sessão X11.")
+        raise LzError("Este recurso requer uma sessão X11.")
     unit("enable" if enabled else "disable", FEATURES[feature])
     if feature == "clipboard":
         clipboard.enabled(enabled)
@@ -41,7 +41,7 @@ def change_feature(feature, enabled):
 
 
 def parser():
-    root = ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Basalto")
+    root = ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Lz")
     root.commands = []
     root.add_argument("--version", action="version", version=__version__)
     sub = root.add_subparsers(dest="operation", title="comandos", metavar="comando")
@@ -58,7 +58,7 @@ def parser():
         item.add_argument("--off", action="store_true", help="Restaurar preferências do perfil aberto")
         item.add_argument("--no-apps", action="store_true", help="Aplicar somente preferências")
     add("launcher", "Abrir a central de comandos")
-    add("gui", "Abrir o Basalto Control Center")
+    add("gui", "Abrir o Lz Control Center")
     item = add("terminal", "Alternar o terminal flutuante ou ajustar sua aparência")
     styling = item.add_mutually_exclusive_group()
     styling.add_argument("--style", action="store_true", help="Aplicar a aparência azul do Terminal")
@@ -81,7 +81,7 @@ def parser():
     for name in ("enable", "disable"):
         item = add(name, "Ativar um recurso" if name == "enable" else "Desativar um recurso")
         item.add_argument("feature", choices=sorted(set(FEATURES) | set(DEFAULT["features"])))
-    item = add("update", "Instalar o código local do projeto Basalto")
+    item = add("update", "Instalar o código local do projeto Lz")
     item.add_argument("--apply", action="store_true", help="Aplicar a versão local")
     item = add("rollback", "Voltar à versão instalada anteriormente")
     item.add_argument("--yes", action="store_true", help="Confirmar a troca de versão")
@@ -115,7 +115,7 @@ def required_confirmation(accepted, question):
     if accepted:
         return
     if not sys.stdin.isatty() or input(f"{question} [s/N] ").strip().casefold() != "s":
-        raise BasaltoError("Operação cancelada. Use --yes para confirmar em execução não interativa.")
+        raise LzError("Operação cancelada. Use --yes para confirmar em execução não interativa.")
 
 
 def tool_status(as_json):
@@ -130,7 +130,7 @@ def tool_status(as_json):
     if as_json:
         json_out(data)
     else:
-        print(f"Basalto {__version__} · sessão {data['session']} · perfil {data['profile'] or 'nenhum'}")
+        print(f"Lz {__version__} · sessão {data['session']} · perfil {data['profile'] or 'nenhum'}")
         print(f"CPU {data['cpu']:g}% · RAM {system.gib(data['memory_used'])} · Disco livre {system.gib(data['disk_free'])}")
         for name, status in units.items():
             print(f"{name}: {status}")
@@ -159,7 +159,7 @@ def monitor_status(as_json):
 def latest_installation():
     receipt = read(STATE / "installation.json", {})
     if not receipt.get("source"):
-        raise BasaltoError("O Basalto precisa estar instalado para atualizar ou reverter.")
+        raise LzError("O Lz precisa estar instalado para atualizar ou reverter.")
     return receipt
 
 
@@ -177,7 +177,7 @@ def update(apply):
 def rollback():
     receipt = latest_installation()
     if not receipt.get("previous"):
-        raise BasaltoError(f"Ainda não existe uma versão anterior do aplicativo. Use {CLI_NAME} backup --list para snapshots.")
+        raise LzError(f"Ainda não existe uma versão anterior do aplicativo. Use {CLI_NAME} backup --list para snapshots.")
     from .install import switch_release
     switch_release(receipt)
 
@@ -211,7 +211,7 @@ def dispatch(args):
                 time.sleep(1.5)
                 try:
                     Desktop().tile(3 if op == "dev" else 2)
-                except BasaltoError as exc:
+                except LzError as exc:
                     messages.append(str(exc))
             print("Perfil ativo.", *messages, sep="\n")
     elif op == "backup":
@@ -241,17 +241,17 @@ def dispatch(args):
         if args.action == "show":
             json_out(config())
         elif args.path is None:
-            raise BasaltoError("Informe o caminho do arquivo JSON.")
+            raise LzError("Informe o caminho do arquivo JSON.")
         elif args.action == "export":
             if args.path.exists() or args.path.is_symlink():
-                raise BasaltoError("Escolha um destino que ainda não exista.")
+                raise LzError("Escolha um destino que ainda não exista.")
             write(args.path, config())
             print(args.path)
         else:
             incoming = read(args.path)
             if not isinstance(incoming, dict):
-                raise BasaltoError("Arquivo de configuração inválido.")
-            required_confirmation(args.yes, "Substituir a configuração Basalto atual?")
+                raise LzError("Arquivo de configuração inválido.")
+            required_confirmation(args.yes, "Substituir a configuração Lz atual?")
             import_config(incoming)
     elif op == "clipboard":
         if args.action == "watch":
@@ -315,7 +315,7 @@ def main():
         return 0
     try:
         dispatch(args)
-    except (BasaltoError, OSError, ValueError, EOFError) as exc:
+    except (LzError, OSError, ValueError, EOFError) as exc:
         print(f"{CLI_NAME}: {exc}", file=sys.stderr)
         return 1
     return 0

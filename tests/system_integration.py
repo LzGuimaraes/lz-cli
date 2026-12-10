@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw, ImageFont
 
-from basalto import capture, system
-from basalto.ui_base import Gdk, Gtk, attach_style
+from lz import capture, system
+from lz.ui_base import Gdk, Gtk, attach_style
 
 
 def pump(seconds=.35):
@@ -26,10 +26,10 @@ def capture_check():
     display = Gdk.Display.get_default()
     _, px, py = display.get_default_seat().get_pointer().get_position()
     target = display.get_monitor_at_point(px, py).get_workarea()
-    fixture = Gtk.Window(title="Basalto: área de teste")
+    fixture = Gtk.Window(title="Lz: área de teste")
     fixture.set_default_size(480, 230)
     fixture.move(target.x + 110, target.y + 100)
-    fixture.add(Gtk.Label(label="Texto de teste Basalto"))
+    fixture.add(Gtk.Label(label="Texto de teste Lz"))
     fixture.show_all()
     pump()
     overlay = capture.capture()
@@ -51,7 +51,7 @@ def capture_check():
                 event.button = 1
             widget.emit(signal, event)
         pump()
-        preview = next((window for window in Gtk.Window.list_toplevels() if window.get_title() == "Captura Basalto"), None)
+        preview = next((window for window in Gtk.Window.list_toplevels() if window.get_title() == "Captura Lz"), None)
         assert preview is not None and preview.get_visible(), "recorte não abriu o editor"
         preview.destroy()
     finally:
@@ -64,8 +64,8 @@ def capture_check():
 def ocr_check():
     image = Image.new("RGB", (750, 145), "white")
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 40)
-    ImageDraw.Draw(image).text((16, 24), "Basalto ação local 4827", font=font, fill="black")
-    assert "Basalto ação local 4827" in capture.ocr(image)
+    ImageDraw.Draw(image).text((16, 24), "Lz ação local 4827", font=font, fill="black")
+    assert "Lz ação local 4827" in capture.ocr(image)
     print("OCR local pt/en com fixture independente: OK.")
 
 
@@ -75,14 +75,14 @@ def audio_check():
     if not outputs:
         print("Áudio sem saída disponível para o fluxo de verificação.")
         return
-    with TemporaryDirectory(prefix="basalto-amostra-audio-") as directory:
+    with TemporaryDirectory(prefix="lz-amostra-audio-") as directory:
         filename = Path(directory) / "silencio.wav"
         with wave.open(str(filename), "wb") as stream:
             stream.setnchannels(2)
             stream.setsampwidth(2)
             stream.setframerate(16000)
             stream.writeframes(b"\0" * (16000 * 4 * 6))
-        marker = f"basalto-verificacao-{os.getpid()}"
+        marker = f"lz-verificacao-{os.getpid()}"
         speaker = outputs[0]
         player = subprocess.Popen(["pw-play", "--properties", '{"node.name":"' + marker + '"}',
                                    "--target", str(speaker["serial"]), str(filename)])

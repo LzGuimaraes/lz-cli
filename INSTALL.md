@@ -13,9 +13,9 @@ OCR usa Tesseract local. Em Ubuntu x86-64 com metadados APT, use o instalador pa
 
 O menu opcional para GNOME 48 pode exigir nova sessão antes da ativação.
 
-    gnome-extensions pack extensions/basalto@local --out-dir /tmp
-    gnome-extensions install /tmp/basalto@local.shell-extension.zip
-    gnome-extensions enable basalto@local
+    gnome-extensions pack extensions/lz@local --out-dir /tmp
+    gnome-extensions install /tmp/lz@local.shell-extension.zip
+    gnome-extensions enable lz@local
 
 Para atualizar a aplicação usando o repositório Git local, execute **lz update** e **lz update --apply**.
 

@@ -1,6 +1,6 @@
 # lz CLI
 
-O comando **lz** reúne a central de comandos, o painel GTK e os utilitários do desktop Basalto para GNOME.
+O comando **lz** reúne a central de comandos, o painel GTK e os utilitários do desktop Lz para GNOME.
 
 | Acesso | Função |
 |---|---|
@@ -11,7 +11,7 @@ O comando **lz** reúne a central de comandos, o painel GTK e os utilitários do
 | **Super + Alt + C / A / P** | Centralizar, alternar sempre visível ou janela flutuante |
 | **lz gui** | Abrir o Control Center |
 
-Os atalhos dependem da disponibilidade na sessão. Para ativar o histórico de textos e imagens, use **Clipboard → Registrar novos itens**. Os perfis, o clipboard, as regiões e as automações podem ser ajustados no painel e em ~/.config/basalto/config.json.
+Os atalhos dependem da disponibilidade na sessão. Para ativar o histórico de textos e imagens, use **Clipboard → Registrar novos itens**. Os perfis, o clipboard, as regiões e as automações podem ser ajustados no painel e em ~/.config/lz/config.json.
 
 Na página **Desktop** você pode ativar o encaixe ao abrir novas janelas e escolher as ações dos cantos. As regiões são retângulos no formato [x, y, largura, altura], com valores entre 0 e 1 relativos à área útil do monitor.
 

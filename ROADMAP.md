@@ -15,11 +15,11 @@
 | Downloads | Simulação, classificação, duplicados por SHA-256, organização e desfazer. Rotina automática opcional |
 | Sessão | Registra janela, monitor, estado e workspace quando acessível. A restauração reutiliza workspaces ainda disponíveis. Recuperação do conteúdo interno depende do aplicativo |
 | Diagnóstico | Métricas da máquina e SMART já publicado pelo UDisks. Leitura adicional depende da ferramenta e da permissão do dispositivo |
-| Backups | Snapshots de chaves e arquivos Basalto, importação e exportação JSON e rollback de versão local |
+| Backups | Snapshots de chaves e arquivos Lz, importação e exportação JSON e rollback de versão local |
 
 ## Compatibilidade
 
-O Basalto foi projetado para GNOME X11. Painel, CLI, busca, perfis e áudio usam APIs da conta que podem funcionar em Wayland. Gestão de janelas, recorte próprio, clipboard global e cantos requerem X11 nesta versão. A evolução em Wayland depende de APIs do compositor ou portais com consentimento.
+O Lz foi projetado para GNOME X11. Painel, CLI, busca, perfis e áudio usam APIs da conta que podem funcionar em Wayland. Gestão de janelas, recorte próprio, clipboard global e cantos requerem X11 nesta versão. A evolução em Wayland depende de APIs do compositor ou portais com consentimento.
 
 ## Validação na máquina
 

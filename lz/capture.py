@@ -7,11 +7,11 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .core import BasaltoError, DATA
+from .core import LzError, DATA
 from . import providers
 
 
-OCR_HOME = DATA / "basalto/ocr"
+OCR_HOME = DATA / "lz/ocr"
 
 
 def ocr_command():
@@ -27,7 +27,7 @@ def ocr_command():
             "TESSDATA_PREFIX": str(root / "share/tesseract-ocr/5/tessdata"),
         }
         return [str(local)], env
-    raise BasaltoError("O motor local Tesseract ainda não está disponível. Consulte INSTALL.md.")
+    raise LzError("O motor local Tesseract ainda não está disponível. Consulte INSTALL.md.")
 
 
 def ocr(image):
@@ -37,15 +37,15 @@ def ocr(image):
                                    timeout=4, text=True, check=True).stdout.splitlines()
         selected = "+".join(lang for lang in ("por", "eng") if lang in languages)
         if not selected:
-            raise BasaltoError("O OCR precisa dos modelos locais por ou eng.")
-        with TemporaryDirectory(prefix="basalto-ocr-") as directory:
+            raise LzError("O OCR precisa dos modelos locais por ou eng.")
+        with TemporaryDirectory(prefix="lz-ocr-") as directory:
             path = Path(directory) / "recorte.png"
             image.save(path)
             return subprocess.run([*argv, str(path), "stdout", "-l", selected],
                                   env=env, capture_output=True, timeout=35,
                                   text=True, check=True).stdout.strip()
     except (subprocess.SubprocessError, OSError) as exc:
-        raise BasaltoError("Não foi possível ler a região com o Tesseract.") from exc
+        raise LzError("Não foi possível ler a região com o Tesseract.") from exc
 
 
 def translate_explicitly(text, approved=False):
@@ -54,7 +54,7 @@ def translate_explicitly(text, approved=False):
 
 def capture():
     if os.environ.get("XDG_SESSION_TYPE") != "x11":
-        raise BasaltoError("A ferramenta nativa do GNOME abre com Print. O recorte Basalto está disponível em X11.")
+        raise LzError("A ferramenta nativa do GNOME abre com Print. O recorte Lz está disponível em X11.")
     from .ui_base import Gdk, Gtk, attach_style
     from PIL import Image
     attach_style()
@@ -66,7 +66,7 @@ def capture():
     root = Gdk.get_default_root_window()
     image = Gdk.pixbuf_get_from_window(root, geom.x, geom.y, geom.width, geom.height)
     if not image:
-        raise BasaltoError("Não foi possível capturar o monitor.")
+        raise LzError("Não foi possível capturar o monitor.")
     window = Gtk.Window(title="Selecionar região")
     window.set_decorated(False)
     window.move(geom.x, geom.y)
@@ -86,11 +86,11 @@ def capture():
     shades = []
     for _ in range(4):
         shade = Gtk.EventBox()
-        shade.get_style_context().add_class("basalto-shade")
+        shade.get_style_context().add_class("lz-shade")
         surface.put(shade, 0, 0)
         shades.append(shade)
     border = Gtk.EventBox(visible_window=True)
-    border.get_style_context().add_class("basalto-selection")
+    border.get_style_context().add_class("lz-selection")
     surface.put(border, 0, 0)
 
     def place(widget, x, y, width, height):
@@ -166,9 +166,9 @@ def show_image(image):
     from PIL import ImageDraw
     from .clipboard import clipboard_object
     from .ui_base import Gdk, GdkPixbuf, GLib, Gtk, action, in_background, label
-    window = Gtk.Window(title="Captura Basalto")
+    window = Gtk.Window(title="Captura Lz")
     window.set_default_size(min(900, image.width + 30), min(700, image.height + 115))
-    window.get_style_context().add_class("basalto")
+    window.get_style_context().add_class("lz")
     area = Gtk.EventBox(visible_window=False, above_child=True)
     area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
                     Gdk.EventMask.POINTER_MOTION_MASK)
@@ -248,7 +248,7 @@ def show_text(parent, value):
         return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
     def translate():
         if not providers.configured("translation"):
-            raise BasaltoError("Configure provider.translation antes de traduzir.")
+            raise LzError("Configure provider.translation antes de traduzir.")
         if confirm(dialog, "Enviar este texto ao provedor de tradução configurado?"):
             source = content()
             in_background(dialog, lambda: translate_explicitly(source, True),

@@ -9,7 +9,7 @@ from collections import deque
 from pathlib import Path
 from time import monotonic
 
-from .core import BasaltoError, HOME, config
+from .core import LzError, HOME, config
 
 
 OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -20,7 +20,7 @@ IGNORED = {"node_modules", "venv", "__pycache__", "vendor", "build", "dist"}
 
 def calculate(value):
     if len(value) > 150:
-        raise BasaltoError("A expressão é longa demais.")
+        raise LzError("A expressão é longa demais.")
 
     def solve(node):
         if isinstance(node, ast.Constant) and type(node.value) in {int, float}:
@@ -30,18 +30,18 @@ def calculate(value):
         elif isinstance(node, ast.BinOp) and type(node.op) in OPERATORS:
             left, right = solve(node.left), solve(node.right)
             if isinstance(node.op, ast.Pow) and abs(right) > 20:
-                raise BasaltoError("O expoente pode ter no máximo 20.")
+                raise LzError("O expoente pode ter no máximo 20.")
             result = OPERATORS[type(node.op)](left, right)
         else:
-            raise BasaltoError("Use apenas números, parênteses e operadores aritméticos.")
+            raise LzError("Use apenas números, parênteses e operadores aritméticos.")
         if not isinstance(result, (int, float)) or not math.isfinite(result) or abs(result) > 10 ** 40:
-            raise BasaltoError("O resultado ultrapassou o limite numérico.")
+            raise LzError("O resultado ultrapassou o limite numérico.")
         return result
 
     try:
         result = solve(ast.parse(value.strip(), mode="eval").body)
     except (SyntaxError, ArithmeticError, RecursionError) as exc:
-        raise BasaltoError("Expressão matemática inválida.") from exc
+        raise LzError("Expressão matemática inválida.") from exc
     return str(result) if isinstance(result, int) else f"{result:.12g}"
 
 

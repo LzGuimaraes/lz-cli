@@ -5,22 +5,22 @@ import re
 import time
 from pathlib import Path
 
-from .core import BasaltoError, STATE, audit, config, launch, read, run, write
+from .core import LzError, STATE, audit, config, launch, read, run, write
 
 
-DROPDOWN_ROLE = "basalto-dropdown"
+DROPDOWN_ROLE = "lz-dropdown"
 DROPDOWN_PROFILE = "f099db03-a944-44ad-8d59-c6b40441f901"
 
 
 def geometry_for(region, area):
     if not isinstance(region, (list, tuple)) or len(region) != 4:
-        raise BasaltoError("Uma região requer x, y, largura e altura.")
+        raise LzError("Uma região requer x, y, largura e altura.")
     try:
         x, y, width, height = (float(value) for value in region)
     except (TypeError, ValueError) as exc:
-        raise BasaltoError("Use coordenadas numéricas para a região.") from exc
+        raise LzError("Use coordenadas numéricas para a região.") from exc
     if not (0 <= x < 1 and 0 <= y < 1 and 0 < width <= 1 - x + 1e-9 and 0 < height <= 1 - y + 1e-9):
-        raise BasaltoError("As regiões precisam caber no monitor.")
+        raise LzError("As regiões precisam caber no monitor.")
     left, top, sw, sh = area
     gap = min(8, round(width * sw / 20), round(height * sh / 20))
     return (left + round(x * sw) + gap, top + round(y * sh) + gap,
@@ -31,7 +31,7 @@ def geometry_for(region, area):
 class Desktop:
     def __init__(self):
         if os.environ.get("XDG_SESSION_TYPE") != "x11":
-            raise BasaltoError("O controle global de janelas do Basalto requer uma sessão GNOME X11.")
+            raise LzError("O controle global de janelas do Lz requer uma sessão GNOME X11.")
         import gi
         gi.require_version("Gtk", "3.0")
         gi.require_version("Gdk", "3.0")
@@ -39,7 +39,7 @@ class Desktop:
         gi.require_version("GdkX11", "3.0")
         from gi.repository import Gdk, GdkX11, Gio, Gtk, Wnck
         if not Gtk.init_check()[0]:
-            raise BasaltoError("Sessão gráfica indisponível.")
+            raise LzError("Sessão gráfica indisponível.")
         self.Gdk, self.GdkX11, self.Gio, self.Wnck = Gdk, GdkX11, Gio, Wnck
         self.screen = Wnck.Screen.get_default()
         self.screen.force_update()
@@ -69,7 +69,7 @@ class Desktop:
     def active(self, xid=None):
         window = self.Wnck.Window.get(int(xid)) if xid else self.screen.get_active_window()
         if window is None or window.get_window_type() != self.Wnck.WindowType.NORMAL:
-            raise BasaltoError("Selecione primeiro uma janela normal.")
+            raise LzError("Selecione primeiro uma janela normal.")
         return window
 
     def role(self, window):
@@ -85,13 +85,13 @@ class Desktop:
             and not window.is_skip_tasklist()
             and (include_inactive or (not window.is_minimized() and not window.is_fullscreen()
                                      and workspace is not None and window.is_on_workspace(workspace)))
-            and (window.get_class_instance_name() or "").lower() != "basalto-control"
+            and (window.get_class_instance_name() or "").lower() != "lz-control"
         ]
 
     def set_geometry(self, window, coords):
         _, _, width, height = coords
         if width < 40 or height < 40:
-            raise BasaltoError("Região pequena demais para posicionar a janela.")
+            raise LzError("Região pequena demais para posicionar a janela.")
         if window.is_fullscreen():
             window.set_fullscreen(False)
         if window.is_maximized():
@@ -105,17 +105,17 @@ class Desktop:
     def tile(self, count, region=None, xid=None, monitor=None):
         regions = config()["window_regions"].get(str(count))
         if not isinstance(regions, list) or len(regions) != count:
-            raise BasaltoError(f"Configure {count} regiões para este layout.")
+            raise LzError(f"Configure {count} regiões para este layout.")
         area = self.area(monitor)
         geometry = [geometry_for(item, area) for item in regions]
         if region is not None:
             if not 1 <= region <= count:
-                raise BasaltoError("Região fora do layout.")
+                raise LzError("Região fora do layout.")
             self.set_geometry(self.active(xid), geometry[region - 1])
             return 1
         windows = self.arrangeable()
         if not windows:
-            raise BasaltoError("Nenhuma janela disponível neste espaço de trabalho.")
+            raise LzError("Nenhuma janela disponível neste espaço de trabalho.")
         x, y, sw, sh = area
         candidates = []
         for window in windows:
@@ -123,7 +123,7 @@ class Desktop:
             if x <= wx + ww / 2 < x + sw and y <= wy + wh / 2 < y + sh:
                 candidates.append(window)
         if not candidates:
-            raise BasaltoError("Nenhuma janela no monitor do ponteiro.")
+            raise LzError("Nenhuma janela no monitor do ponteiro.")
         for window, coords in zip(candidates, geometry):
             self.set_geometry(window, coords)
         return min(count, len(candidates))
@@ -139,7 +139,7 @@ class Desktop:
     def move_monitor(self, direction, xid=None):
         monitors = self.monitors()
         if len(monitors) < 2:
-            raise BasaltoError("Há somente um monitor disponível.")
+            raise LzError("Há somente um monitor disponível.")
         window = self.active(xid)
         x, y, width, height = window.get_geometry()
         current = self.monitor_at(x + width // 2, y + height // 2)
@@ -166,7 +166,7 @@ class Desktop:
 
     def pip(self, corner="bottom-right", xid=None):
         if corner not in {"bottom-right", "bottom-left", "top-right", "top-left"}:
-            raise BasaltoError("Canto inválido.")
+            raise LzError("Canto inválido.")
         window = self.active(xid)
         file = STATE / "janelas-flutuantes.json"
         saved = read(file, {})
@@ -218,9 +218,9 @@ class Desktop:
     def session_restore(self, name="sessao", open_apps=True):
         entries = read(layout_file(name), [])
         if not entries:
-            raise BasaltoError("Nenhuma janela salva para este layout.")
+            raise LzError("Nenhuma janela salva para este layout.")
         if not isinstance(entries, list) or len(entries) > 100:
-            raise BasaltoError("Layout inválido.")
+            raise LzError("Layout inválido.")
         pending = []
         for entry in entries:
             expected = {"app", "class", "geometry", "monitor", "maximized"}
@@ -230,7 +230,7 @@ class Desktop:
                 and all(isinstance(value, int) and abs(value) < 100000 for value in entry[key])
                 for key in ("geometry", "monitor")
             ) or not isinstance(entry["app"], str) or not isinstance(entry["class"], str):
-                raise BasaltoError("Entrada de janela inválida no layout.")
+                raise LzError("Entrada de janela inválida no layout.")
             pending.append(entry)
         moved, launched = set(), set()
         deadline = time.monotonic() + (8 if open_apps else 0)
@@ -308,7 +308,7 @@ def bounded(value, low, high):
     try:
         result = int(value)
     except (ValueError, TypeError) as exc:
-        raise BasaltoError("Use um valor numérico.") from exc
+        raise LzError("Use um valor numérico.") from exc
     return max(low, min(high, result))
 
 
@@ -323,7 +323,7 @@ def dropdown_profile(transparency):
         current = Gio.Settings.new_with_path(schema, f"{root}{profile_list.get_string('default')}/")
         for key in current.props.settings_schema.list_keys():
             prefs.set_value(key, current.get_value(key))
-        prefs.set_string("visible-name", "Basalto flutuante")
+        prefs.set_string("visible-name", "Lz flutuante")
         profile_list.set_strv("list", [*ids, DROPDOWN_PROFILE])
     prefs.set_boolean("use-theme-transparency", False)
     prefs.set_boolean("use-transparent-background", transparency > 0)
@@ -349,5 +349,5 @@ def app_map(gio):
 
 def layout_file(name):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", name):
-        raise BasaltoError("Use um nome de layout com letras, números, hífen ou sublinhado.")
+        raise LzError("Use um nome de layout com letras, números, hífen ou sublinhado.")
     return STATE / "layouts" / (name + ".json")

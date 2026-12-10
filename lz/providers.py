@@ -2,7 +2,7 @@
 
 import subprocess
 
-from .core import BasaltoError, config
+from .core import LzError, config
 
 
 CAPABILITIES = {
@@ -25,16 +25,16 @@ def configured(capability):
 
 def request(capability, text, *, approved=False):
     if capability not in CAPABILITIES:
-        raise BasaltoError("Capacidade desconhecida.")
+        raise LzError("Capacidade desconhecida.")
     if not approved:
-        raise BasaltoError("Confirme o envio deste texto ao provedor.")
+        raise LzError("Confirme o envio deste texto ao provedor.")
     argv = configured(capability)
     if not argv:
-        raise BasaltoError("Configure o comando do provedor antes de usar esta operação.")
+        raise LzError("Configure o comando do provedor antes de usar esta operação.")
     if not isinstance(text, str) or len(text.encode()) > 1024 ** 2:
-        raise BasaltoError("Selecione até 1 MiB de texto.")
+        raise LzError("Selecione até 1 MiB de texto.")
     try:
         result = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=45, check=True)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise BasaltoError("O provedor configurado não respondeu.") from exc
+        raise LzError("O provedor configurado não respondeu.") from exc
     return result.stdout.strip()

@@ -6,4 +6,4 @@
 - Encerramento de processos pede confirmação, verifica dono e identidade do processo e usa SIGTERM. O diagnóstico é somente leitura.
 - A organização de Downloads é opcional e ignora colisões. Movimentos só são revertidos quando o arquivo corresponde à identidade registrada.
 - Layouts guardam a classe do aplicativo, o identificador desktop, a geometria e o monitor. Títulos, parâmetros do processo e conteúdo ficam fora do registro.
-- O Basalto usa permissões da conta. O Ubuntu 25.04 chegou ao fim do suporte em janeiro de 2026. [Comunicado oficial](https://discourse.ubuntu.com/t/ubuntu-25-04-plucky-puffin-reached-end-of-life-on-15th-january-2026/75079)
+- O Lz usa permissões da conta. O Ubuntu 25.04 chegou ao fim do suporte em janeiro de 2026. [Comunicado oficial](https://discourse.ubuntu.com/t/ubuntu-25-04-plucky-puffin-reached-end-of-life-on-15th-january-2026/75079)

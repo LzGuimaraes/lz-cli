@@ -1,12 +1,11 @@
 [Unit]
-Description=Histórico local da área de transferência Basalto
+Description=Recursos do desktop Lz
 PartOf=graphical-session.target
 After=graphical-session-pre.target
-ConditionEnvironment=XDG_SESSION_TYPE=x11
 
 [Service]
 Type=exec
-ExecStart="@BASALTO@" clipboard watch
+ExecStart="@LZ@" daemon
 Restart=on-failure
 RestartSec=5s
 UMask=0077

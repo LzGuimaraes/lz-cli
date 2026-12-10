@@ -6,14 +6,14 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from basalto import clipboard
-from basalto.cli import executable
-from basalto.core import run, write
-from basalto.ui_base import GdkPixbuf, Gtk, attach_style
-from basalto.windows import DROPDOWN_ROLE, Desktop
-from basalto.daemon import shell_key
-from basalto import system
-from basalto.core import read
+from lz import clipboard
+from lz.cli import executable
+from lz.core import run, write
+from lz.ui_base import GdkPixbuf, Gtk, attach_style
+from lz.windows import DROPDOWN_ROLE, Desktop
+from lz.daemon import shell_key
+from lz import system
+from lz.core import read
 
 
 def until(callback, seconds=4):
@@ -29,22 +29,22 @@ def until(callback, seconds=4):
 
 
 def clipboard_check():
-    with TemporaryDirectory(prefix="basalto-clipboard-teste-") as directory:
+    with TemporaryDirectory(prefix="lz-clipboard-teste-") as directory:
         root = Path(directory)
-        write(root / "config/basalto/config.json", {"clipboard": {"enabled": True}})
+        write(root / "config/lz/config.json", {"clipboard": {"enabled": True}})
         environment = {**os.environ, "XDG_STATE_HOME": str(root / "state"),
                        "XDG_CONFIG_HOME": str(root / "config")}
-        selection = f"BASALTO_CLIPBOARD_TEST_{os.getpid()}"
+        selection = f"LZ_CLIPBOARD_TEST_{os.getpid()}"
         owner = clipboard.clipboard_object(selection)
         watcher = subprocess.Popen(["/usr/bin/python3", "-c",
-                                    "from basalto.clipboard import watch; import sys; watch(sys.argv[1])",
+                                    "from lz.clipboard import watch; import sys; watch(sys.argv[1])",
                                     selection], env=environment)
         old_state = clipboard.STATE
         try:
             time.sleep(.35)
             assert watcher.poll() is None
-            clipboard.STATE = root / "state/basalto"
-            owner.set_text("Basalto: texto de integração", -1)
+            clipboard.STATE = root / "state/lz"
+            owner.set_text("Lz: texto de integração", -1)
             assert until(lambda: clipboard.search("texto de integração")), "texto não capturado"
             owner.clear()
             owner.set_text("password: fixture-nao-real", -1)
@@ -94,7 +94,7 @@ def launcher_check():
     def lookup():
         desktop.screen.force_update()
         return next((window for window in desktop.screen.get_windows()
-                     if window.get_name() == "Central de comandos Basalto"), None)
+                     if window.get_name() == "Central de comandos Lz"), None)
     if lookup():
         print("Central de uso já aberta. O teste descartável não a altera.")
         return
@@ -108,7 +108,7 @@ def launcher_check():
 def shortcut_toggle_check():
     from gi.repository import Gio
     settings = Gio.Settings.new("org.gnome.settings-daemon.plugins.media-keys")
-    binding = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/basalto-terminal/"
+    binding = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/lz-terminal/"
     if binding not in settings.get_strv("custom-keybindings"):
         return
     try:

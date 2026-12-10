@@ -12,9 +12,9 @@ from tempfile import NamedTemporaryFile
 
 
 HOME = Path.home()
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "basalto"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "lz"
 DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
-STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "basalto"
+STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "lz"
 CONFIG_FILE = CONFIG / "config.json"
 DEFAULT = {
     "projects": [],
@@ -60,10 +60,10 @@ KEYS = {
 }
 
 LEGACY_FILES = {
-    "shell.css": DATA / "themes/Basalto/gnome-shell/gnome-shell.css",
-    "Basalto.png": DATA / "backgrounds/Basalto.png",
-    "aparencia-anterior.json": DATA / "basalto-desktop/preferencias-anteriores.json",
-    "terminal-anterior.json": DATA / "basalto-desktop/preferencias-estilo-mac.json",
+    "shell.css": DATA / "themes/Lz/gnome-shell/gnome-shell.css",
+    "Lz.png": DATA / "backgrounds/Lz.png",
+    "aparencia-anterior.json": DATA / "lz-desktop/preferencias-anteriores.json",
+    "terminal-anterior.json": DATA / "lz-desktop/preferencias-estilo-mac.json",
     "passagem-telas.py": DATA / "passagem-telas/passagem-telas.py",
     "passagem-telas.service": CONFIG.parent / "systemd/user/passagem-telas.service",
 }
@@ -76,13 +76,13 @@ PROFILE_KEYS = {
 PROFILE_PREFIX = "/org/gnome/terminal/legacy/profiles:/"
 MANAGED_BLOCKS = {
     "terminal-gtk.txt": (CONFIG.parent / "gtk-3.0/gtk.css",
-                         "/* Basalto: Estilo do Terminal */", "/* Basalto: Fim do estilo do Terminal */"),
+                         "/* Lz: Estilo do Terminal */", "/* Lz: Fim do estilo do Terminal */"),
     "terminal-zsh.txt": (HOME / ".zshrc",
-                         "# Basalto: Estilo do Terminal", "# Basalto: Fim do estilo do Terminal"),
+                         "# Lz: Estilo do Terminal", "# Lz: Fim do estilo do Terminal"),
 }
 
 
-class BasaltoError(Exception):
+class LzError(Exception):
     pass
 
 
@@ -90,10 +90,10 @@ def run(*args, timeout=8, check=True):
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise BasaltoError(f"{args[0]} indisponível ou sem resposta.") from exc
+        raise LzError(f"{args[0]} indisponível ou sem resposta.") from exc
     if check and result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
-        raise BasaltoError(detail.splitlines()[-1] if detail else f"Falha em {args[0]}.")
+        raise LzError(detail.splitlines()[-1] if detail else f"Falha em {args[0]}.")
     return result
 
 
@@ -103,13 +103,13 @@ def read(path, default=None):
     except FileNotFoundError:
         return copy.deepcopy(default)
     except (OSError, ValueError) as exc:
-        raise BasaltoError(f"Arquivo inválido: {path.name}") from exc
+        raise LzError(f"Arquivo inválido: {path.name}") from exc
 
 
 def private_dir(path):
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if path.is_symlink() or path.stat().st_uid != os.getuid():
-        raise BasaltoError(f"Diretório privado inválido: {path}")
+        raise LzError(f"Diretório privado inválido: {path}")
     path.chmod(0o700)
 
 
@@ -144,33 +144,33 @@ def config():
 def save_config(settings):
     private_dir(CONFIG)
     if not isinstance(settings, dict):
-        raise BasaltoError("A configuração precisa ser um objeto JSON.")
+        raise LzError("A configuração precisa ser um objeto JSON.")
     for key, expected in DEFAULT.items():
         if key in settings and not isinstance(settings[key], type(expected)):
-            raise BasaltoError(f"Formato inválido na seção {key}.")
+            raise LzError(f"Formato inválido na seção {key}.")
     if any(not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ("name", "path"))
            for item in settings.get("projects", [])):
-        raise BasaltoError("Cada projeto requer nome e caminho.")
+        raise LzError("Cada projeto requer nome e caminho.")
     if any(not isinstance(argv, list) or not argv or not all(isinstance(arg, str) for arg in argv)
            for argv in settings.get("commands", {}).values()):
-        raise BasaltoError("Cada comando requer uma lista de programa e argumentos.")
+        raise LzError("Cada comando requer uma lista de programa e argumentos.")
     write(CONFIG_FILE, settings)
 
 
 def require_feature(name):
     if not config()["features"].get(name, True):
-        raise BasaltoError(f"Recurso {name} desativado na configuração.")
+        raise LzError(f"Recurso {name} desativado na configuração.")
 
 
 def import_config(incoming):
     if not isinstance(incoming, dict):
-        raise BasaltoError("O arquivo precisa conter um objeto JSON.")
+        raise LzError("O arquivo precisa conter um objeto JSON.")
     previous = config()
     for group in ("downloads", "session", "clipboard", "corners"):
         incoming[group] = previous[group]
     supplied = incoming.setdefault("profiles", {})
     if not isinstance(supplied, dict):
-        raise BasaltoError("A seção de perfis precisa ser um objeto JSON.")
+        raise LzError("A seção de perfis precisa ser um objeto JSON.")
     for profile in ("development", "night"):
         supplied[profile] = previous["profiles"][profile]
     snapshot("antes de importar")
@@ -188,18 +188,18 @@ def audit(event, **data):
 
 def unit(action, name):
     if not re.fullmatch(r"[A-Za-z0-9_.@-]+\.(service|timer)", name) or name.startswith("-"):
-        raise BasaltoError("Nome de serviço inválido.")
+        raise LzError("Nome de serviço inválido.")
     return run("systemctl", "--user", action, name)
 
 
 def launch(argv):
     if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) and "\0" not in arg for arg in argv):
-        raise BasaltoError("Configure um programa e seus argumentos em uma lista.")
+        raise LzError("Configure um programa e seus argumentos em uma lista.")
     try:
         return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as exc:
-        raise BasaltoError(f"Não foi possível abrir {Path(argv[0]).name}.") from exc
+        raise LzError(f"Não foi possível abrir {Path(argv[0]).name}.") from exc
 
 
 def valid_setting(key):
@@ -208,7 +208,7 @@ def valid_setting(key):
     profile = re.fullmatch(re.escape(PROFILE_PREFIX) + r":[a-f0-9-]{36}/([a-z0-9-]+)", key)
     if profile:
         return profile.group(1) in PROFILE_KEYS
-    return bool(re.fullmatch(re.escape(MEDIA_ROOT) + r"custom-keybindings/basalto-[a-z0-9-]+/(?:name|command|binding)", key))
+    return bool(re.fullmatch(re.escape(MEDIA_ROOT) + r"custom-keybindings/lz-[a-z0-9-]+/(?:name|command|binding)", key))
 
 
 def store_block(source, start, end):
@@ -237,11 +237,11 @@ def snapshot(label="manual", root=None):
             continue
         prefix = PROFILE_PREFIX + entry
         title = run("dconf", "read", prefix + "visible-name", check=False).stdout.strip()
-        if title in {"'Basalto'", "'Basalto flutuante'"}:
+        if title in {"'Lz'", "'Lz flutuante'"}:
             for name in sorted(PROFILE_KEYS):
                 settings[prefix + name] = run("dconf", "read", prefix + name, check=False).stdout.strip() or None
     for shortcut in ("launcher", "terminal", "left", "right", "tile2", "tile3", "tile4", "center", "above", "pip"):
-        path = MEDIA_ROOT + f"custom-keybindings/basalto-{shortcut}/"
+        path = MEDIA_ROOT + f"custom-keybindings/lz-{shortcut}/"
         for name in ("name", "binding", "command"):
             value = run("dconf", "read", path + name, check=False).stdout.strip()
             if value:
@@ -275,23 +275,23 @@ def backups():
 
 def restore(identity, desktop=False):
     if not re.fullmatch(r"\d{8}T\d{12}Z", identity):
-        raise BasaltoError("Identificador de snapshot inválido.")
+        raise LzError("Identificador de snapshot inválido.")
     folder = STATE / "backups" / identity
     if folder.is_symlink() or not folder.is_dir():
-        raise BasaltoError("Snapshot não encontrado.")
+        raise LzError("Snapshot não encontrado.")
     data = read(folder / "snapshot.json")
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("config"), dict):
-        raise BasaltoError("Formato de snapshot incompatível.")
+        raise LzError("Formato de snapshot incompatível.")
     settings = data.get("settings", {})
     if desktop:
         if not isinstance(settings, dict) or any(
             not valid_setting(key) or (value is not None and not isinstance(value, str))
             for key, value in settings.items()
         ):
-            raise BasaltoError("Snapshot contém preferências fora do Basalto.")
+            raise LzError("Snapshot contém preferências fora do Lz.")
         if any(name not in LEGACY_FILES | MANAGED_BLOCKS or not (folder / name).is_file() or (folder / name).is_symlink()
                for name in data.get("files", [])):
-            raise BasaltoError("Snapshot contém um arquivo inválido.")
+            raise LzError("Snapshot contém um arquivo inválido.")
     previous = snapshot("antes de restaurar")
     save_config(data["config"])
     if desktop:
@@ -299,25 +299,25 @@ def restore(identity, desktop=False):
             if name in MANAGED_BLOCKS:
                 path, start, end = MANAGED_BLOCKS[name]
                 if path.is_symlink():
-                    raise BasaltoError(f"Destino simbólico: {path.name}.")
+                    raise LzError(f"Destino simbólico: {path.name}.")
                 block = (folder / name).read_text()
                 if not block.startswith(start) or not block.endswith(end):
-                    raise BasaltoError("Bloco de tema inválido neste snapshot.")
+                    raise LzError("Bloco de tema inválido neste snapshot.")
                 # A configuração do shell é código. Restaurar somente blocos capturados por esta instalação.
                 if name == "terminal-zsh.txt":
-                    scope = r"# Basalto: Estilo do Terminal\nif \[\[ \$TERM == xterm\* && -n \$\{GNOME_TERMINAL_SCREEN-\} \]\]; then\n    PROMPT='[^'\n]*'\nfi\n# Basalto: Fim do estilo do Terminal"
+                    scope = r"# Lz: Estilo do Terminal\nif \[\[ \$TERM == xterm\* && -n \$\{GNOME_TERMINAL_SCREEN-\} \]\]; then\n    PROMPT='[^'\n]*'\nfi\n# Lz: Fim do estilo do Terminal"
                     if not re.fullmatch(scope, block) or "$" in block.split("PROMPT=", 1)[1] or "`" in block:
-                        raise BasaltoError("O bloco de prompt não corresponde à configuração Basalto.")
+                        raise LzError("O bloco de prompt não corresponde à configuração Lz.")
                 current = path.read_text() if path.is_file() else ""
                 previous_block = store_block(path, start, end)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(current.replace(previous_block, block, 1) if previous_block else current + "\n" + block + "\n")
                 continue
-            if name not in {"shell.css", "Basalto.png"}:
+            if name not in {"shell.css", "Lz.png"}:
                 continue
             dest = LEGACY_FILES[name]
             if dest.is_symlink():
-                raise BasaltoError("A restauração encontrou um destino simbólico.")
+                raise LzError("A restauração encontrou um destino simbólico.")
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(folder / name, dest)
         for key, value in settings.items():

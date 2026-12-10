@@ -13,7 +13,7 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .core import BasaltoError, HOME, STATE, audit, config, launch, read, require_feature, run, save_config, unit, write
+from .core import LzError, HOME, STATE, audit, config, launch, read, require_feature, run, save_config, unit, write
 
 
 CATEGORIES = {
@@ -30,7 +30,7 @@ CATEGORIES = {
 def optional(*args, timeout=4):
     try:
         output = run(*args, timeout=timeout, check=False)
-    except BasaltoError:
+    except LzError:
         return None
     return output.stdout.strip() if output.returncode == 0 else None
 
@@ -75,12 +75,12 @@ def terminate(pid, created):
     try:
         proc = psutil.Process(pid)
         if proc.uids().real != os.getuid() or pid in {1, os.getpid(), os.getppid()}:
-            raise BasaltoError("Somente processos desta conta podem ser encerrados.")
+            raise LzError("Somente processos desta conta podem ser encerrados.")
         if not created or proc.create_time() != created:
-            raise BasaltoError("O processo mudou desde a confirmação.")
+            raise LzError("O processo mudou desde a confirmação.")
         proc.send_signal(signal.SIGTERM)
     except psutil.Error as exc:
-        raise BasaltoError("O processo encerrou ou não aceita encerramento por esta conta.") from exc
+        raise LzError("O processo encerrou ou não aceita encerramento por esta conta.") from exc
     audit("SIGTERM", pid=pid)
 
 
@@ -192,7 +192,7 @@ def downloads_root():
     path = optional("xdg-user-dir", "DOWNLOAD")
     root = Path(path) if path else HOME / "Downloads"
     if root == HOME or not root.is_dir():
-        raise BasaltoError("A pasta Downloads precisa estar configurada e disponível.")
+        raise LzError("A pasta Downloads precisa estar configurada e disponível.")
     return root.resolve()
 
 
@@ -292,7 +292,7 @@ def audio_nodes():
     try:
         dump = json.loads(run("pw-dump", timeout=6).stdout)
     except ValueError as exc:
-        raise BasaltoError("O PipeWire retornou uma lista de dispositivos inválida.") from exc
+        raise LzError("O PipeWire retornou uma lista de dispositivos inválida.") from exc
     nodes = []
     for entry in dump:
         if entry.get("type") != "PipeWire:Interface:Node":
@@ -313,39 +313,39 @@ def audio_volume(identity, percentage):
 
 def audio_default(identity):
     if not any(node["id"] == int(identity) and node["mode"] == "Audio/Sink" for node in audio_nodes()):
-        raise BasaltoError("Selecione uma saída de áudio ativa.")
+        raise LzError("Selecione uma saída de áudio ativa.")
     run("wpctl", "set-default", str(int(identity)))
 
 
 def audio_route(stream, target):
     nodes = {node["id"]: node for node in audio_nodes()}
     if int(stream) not in nodes or nodes[int(stream)]["mode"] != "Stream/Output/Audio":
-        raise BasaltoError("O aplicativo já não está reproduzindo áudio.")
+        raise LzError("O aplicativo já não está reproduzindo áudio.")
     if int(target) not in nodes or nodes[int(target)]["mode"] != "Audio/Sink":
-        raise BasaltoError("A saída escolhida já não está ativa.")
+        raise LzError("A saída escolhida já não está ativa.")
     serial = nodes[int(target)]["serial"]
     if not serial:
-        raise BasaltoError("O PipeWire não informou o identificador da saída.")
+        raise LzError("O PipeWire não informou o identificador da saída.")
     run("pw-metadata", "-n", "default", str(int(stream)), "target.object", str(int(serial)), "Spa:Id")
 
 
 def audio_profile(name, identity=None, volume=None):
     if not re.fullmatch(r"[\w -]{1,40}", name):
-        raise BasaltoError("Nome de perfil de áudio inválido.")
+        raise LzError("Nome de perfil de áudio inválido.")
     prefs = config()
     nodes = {node["id"]: node for node in audio_nodes() if node["mode"] == "Audio/Sink"}
     if identity is not None:
         if identity not in nodes or volume is None or not 0 <= volume <= 100:
-            raise BasaltoError("Escolha uma saída ativa e um volume entre 0 e 100.")
+            raise LzError("Escolha uma saída ativa e um volume entre 0 e 100.")
         prefs["audio_profiles"][name] = {"node": nodes[identity]["name"], "volume": volume}
         save_config(prefs)
         return
     saved = prefs["audio_profiles"].get(name)
     if not saved:
-        raise BasaltoError("Perfil de áudio inexistente.")
+        raise LzError("Perfil de áudio inexistente.")
     node = next((entry for entry in nodes.values() if entry["name"] == saved.get("node")), None)
     if node is None:
-        raise BasaltoError("A saída do perfil está desconectada.")
+        raise LzError("A saída do perfil está desconectada.")
     audio_default(node["id"])
     audio_volume(node["id"], saved["volume"])
 
@@ -377,17 +377,17 @@ def profile_off():
             continue
         try:
             run("gsettings", "set", schema, key, value)
-        except BasaltoError:
+        except LzError:
             unavailable.append(key)
     if state.get("power") in {"power-saver", "balanced", "performance"}:
         try:
             run("powerprofilesctl", "set", state["power"])
-        except BasaltoError:
+        except LzError:
             unavailable.append("perfil de energia")
     if isinstance(state.get("brightness"), int):
         try:
             brightness(state["brightness"])
-        except BasaltoError:
+        except LzError:
             unavailable.append("brilho")
     if not unavailable:
         PROFILE_STATE.unlink(missing_ok=True)
@@ -398,12 +398,12 @@ def profile_off():
 def activate_profile(name, launch_apps=True):
     profiles = config()["profiles"]
     if name not in {"development", "study", "gaming", "night"}:
-        raise BasaltoError("Perfil desconhecido.")
+        raise LzError("Perfil desconhecido.")
     state = read(PROFILE_STATE, {})
     if state.get("name") == name:
         return []
     if state and profile_off():
-        raise BasaltoError("O perfil anterior ainda tem ajustes pendentes.")
+        raise LzError("O perfil anterior ainda tem ajustes pendentes.")
     state = {"name": name, "gsettings": []}
     if name in {"study", "gaming"}:
         state["gsettings"].append([NOTIFY_SCHEMA, "show-banners", run("gsettings", "get", NOTIFY_SCHEMA, "show-banners").stdout.strip()])
@@ -443,8 +443,8 @@ def activate_profile(name, launch_apps=True):
                 path = Path(item).expanduser()
                 if path.exists():
                     launch(["xdg-open", str(path)])
-            launch([os.environ.get("BASALTO_EXEC", executable()), "timer"])
-    except (BasaltoError, ValueError, OSError):
+            launch([os.environ.get("LZ_EXEC", executable()), "timer"])
+    except (LzError, ValueError, OSError):
         profile_off()
         raise
     audit("perfil ativado", name=name)

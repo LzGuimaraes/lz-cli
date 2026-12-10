@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from basalto.cli import parser
-from basalto.help_view import render
-from basalto import terminal_style
+from lz.cli import parser
+from lz.help_view import render
+from lz import terminal_style
 
 
 class TerminalOutput(io.StringIO):
@@ -24,7 +24,7 @@ class HelpView(unittest.TestCase):
             output = TerminalOutput()
             parser().print_help(output)
             self.assertIn("\x1b[", output.getvalue())
-            self.assertIn("Ferramentas do desktop Basalto", output.getvalue())
+            self.assertIn("Ferramentas do desktop Lz", output.getvalue())
             self.assertIn("Ajuda por comando", output.getvalue())
             plain = io.StringIO()
             parser().print_help(plain)
@@ -54,7 +54,7 @@ class StyleRecovery(unittest.TestCase):
 from pathlib import Path
 from unittest.mock import patch
 from gi.repository import Gio
-from basalto import terminal_style as style
+from lz import terminal_style as style
 
 base = Path(__import__('sys').argv[1])
 profile_id = '8187877a-c96a-4944-a3d4-5b66237d62d4'
@@ -65,7 +65,7 @@ profile = style.settings_for(profile_id)
 profile.set_string('background-color', '#112233')
 zsh = base / '.zshrc'
 zsh.write_text('# configuração existente\\n')
-with patch.object(style, 'BACKUP', base / 'state/style.json'), patch.object(style, 'CONFIG', base / 'config/basalto'), patch.object(style, 'HOME', base), patch.object(style, 'audit'):
+with patch.object(style, 'BACKUP', base / 'state/style.json'), patch.object(style, 'CONFIG', base / 'config/lz'), patch.object(style, 'HOME', base), patch.object(style, 'audit'):
     style.apply_style()
     assert profile.get_string('background-color') == '#0B1424'
     assert '# Início do visual lz' in zsh.read_text()
