@@ -13,7 +13,7 @@
 | Cantos | Permanência em uma pequena região interna. A borda extrema segue disponível para o cursor circular do X11 |
 | Áudio | PipeWire e WirePlumber. Volume de fluxos ativos, saída preferida, roteamento e perfis por dispositivo |
 | Downloads | Simulação, classificação, duplicados por SHA-256, organização e desfazer. Rotina automática opcional |
-| Sessão | Restauração de geometria, monitor e aplicações reconhecidas. Recuperação do conteúdo interno depende do aplicativo |
+| Sessão | Registra janela, monitor, estado e workspace quando acessível. A restauração reutiliza workspaces ainda disponíveis. Recuperação do conteúdo interno depende do aplicativo |
 | Diagnóstico | Métricas da máquina e SMART já publicado pelo UDisks. Leitura adicional depende da ferramenta e da permissão do dispositivo |
 | Backups | Snapshots de chaves e arquivos Basalto, importação e exportação JSON e rollback de versão local |
 

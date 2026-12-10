@@ -12,6 +12,8 @@ from basalto.core import run, write
 from basalto.ui_base import GdkPixbuf, Gtk, attach_style
 from basalto.windows import DROPDOWN_ROLE, Desktop
 from basalto.daemon import shell_key
+from basalto import system
+from basalto.core import read
 
 
 def until(callback, seconds=4):
@@ -103,8 +105,40 @@ def launcher_check():
     print("Alt+Espaço: central aberta pelo atalho real do GNOME.")
 
 
+def shortcut_toggle_check():
+    from gi.repository import Gio
+    settings = Gio.Settings.new("org.gnome.settings-daemon.plugins.media-keys")
+    binding = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/basalto-terminal/"
+    if binding not in settings.get_strv("custom-keybindings"):
+        return
+    try:
+        run(executable(), "disable", "terminal")
+        assert binding not in settings.get_strv("custom-keybindings")
+    finally:
+        run(executable(), "enable", "terminal")
+    assert binding in settings.get_strv("custom-keybindings")
+    print("Desativação individual devolve F12 aos aplicativos e permite reativá-lo.")
+
+
+def profile_check():
+    if read(system.PROFILE_STATE, {}):
+        return
+    from gi.repository import Gio
+    notifications = Gio.Settings.new(system.NOTIFY_SCHEMA)
+    initial = notifications.get_boolean("show-banners")
+    try:
+        system.activate_profile("study", launch_apps=False)
+        assert not notifications.get_boolean("show-banners")
+    finally:
+        assert system.profile_off() == []
+    assert notifications.get_boolean("show-banners") == initial
+    print("Perfil de estudo aplica e restaura notificações da sessão.")
+
+
 if __name__ == "__main__":
     attach_style()
     clipboard_check()
     launcher_check()
     terminal_check()
+    shortcut_toggle_check()
+    profile_check()

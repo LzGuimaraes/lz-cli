@@ -24,7 +24,9 @@ def executable():
 
 def change_feature(feature, enabled):
     if feature in DEFAULT["features"]:
+        from .install import set_shortcuts_enabled
         prefs = config()
+        set_shortcuts_enabled(feature, enabled)
         prefs["features"][feature] = enabled
         save_config(prefs)
         return

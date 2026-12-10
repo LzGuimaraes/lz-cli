@@ -6,6 +6,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import ImageGrab
 
@@ -77,8 +79,21 @@ def main(directory):
     desktop.above(original.get_xid())
     events()
     assert original.is_above()
+    group = (original.get_class_group_name() or "").lower()
+    with TemporaryDirectory(prefix="basalto-layout-teste-") as directory, \
+            patch("basalto.windows.STATE", Path(directory)), \
+            patch("basalto.windows.audit"), \
+            patch("basalto.windows.app_map", return_value={group: "basalto-control.desktop"}), \
+            patch.object(desktop, "arrangeable", return_value=[original]):
+        assert desktop.session_save("teste") == 1
+        desktop.set_geometry(original, (280, 420, 380, 220))
+        events()
+        assert desktop.session_restore("teste", open_apps=False) == (1, 0)
+        events()
+        current = list(original.get_geometry())
+        assert abs(current[0] - x) < 16 and abs(current[1] - y) < 40
     demo.destroy()
-    print("GTK amplo/compacto, calculadora da central, geometria e sempre visível: OK.")
+    print("GTK amplo/compacto, calculadora, geometria, sempre visível e restore de layout: OK.")
 
 
 if __name__ == "__main__":

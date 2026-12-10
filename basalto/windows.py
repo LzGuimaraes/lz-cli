@@ -77,14 +77,15 @@ class Desktop:
         match = re.search(r'= "([^"]+)"', result.stdout)
         return match.group(1) if match else ""
 
-    def arrangeable(self):
+    def arrangeable(self, include_inactive=False):
         workspace = self.screen.get_active_workspace()
         return [
             window for window in reversed(self.screen.get_windows_stacked())
             if window.get_window_type() == self.Wnck.WindowType.NORMAL
-            and not window.is_skip_tasklist() and not window.is_minimized()
-            and not window.is_fullscreen() and window.is_on_workspace(workspace)
-            and window.get_class_instance_name() != "basalto-control"
+            and not window.is_skip_tasklist()
+            and (include_inactive or (not window.is_minimized() and not window.is_fullscreen()
+                                     and workspace is not None and window.is_on_workspace(workspace)))
+            and (window.get_class_instance_name() or "").lower() != "basalto-control"
         ]
 
     def set_geometry(self, window, coords):
@@ -198,15 +199,18 @@ class Desktop:
         path = layout_file(name)
         apps = app_map(self.Gio)
         profiles = []
-        for window in self.arrangeable():
+        for window in self.arrangeable(include_inactive=True):
             key = (window.get_class_group_name() or "").lower()
             app = apps.get(key) or apps.get((window.get_class_instance_name() or "").lower())
             if not app or self.role(window) == DROPDOWN_ROLE:
                 continue
             x, y, width, height = window.get_geometry()
             monitor = self.monitor_at(x + width // 2, y + height // 2)
+            workspace = window.get_workspace()
             profiles.append({"app": app, "class": key, "geometry": [x, y, width, height],
-                             "monitor": list(self.area(monitor)), "maximized": window.is_maximized()})
+                             "monitor": list(self.area(monitor)), "maximized": window.is_maximized(),
+                             "minimized": window.is_minimized(), "fullscreen": window.is_fullscreen(),
+                             "workspace": workspace.get_number() if workspace else None})
         write(path, profiles)
         audit("layout salvo", count=len(profiles))
         return len(profiles)
@@ -220,7 +224,8 @@ class Desktop:
         pending = []
         for entry in entries:
             expected = {"app", "class", "geometry", "monitor", "maximized"}
-            if not isinstance(entry, dict) or set(entry) != expected or not all(
+            optional = {"minimized", "fullscreen", "workspace"}
+            if not isinstance(entry, dict) or not expected <= entry.keys() <= expected | optional or not all(
                 isinstance(entry[key], list) and len(entry[key]) == 4
                 and all(isinstance(value, int) and abs(value) < 100000 for value in entry[key])
                 for key in ("geometry", "monitor")
@@ -231,7 +236,7 @@ class Desktop:
         deadline = time.monotonic() + (8 if open_apps else 0)
         while pending:
             self.screen.force_update()
-            windows = self.arrangeable()
+            windows = self.arrangeable(include_inactive=True)
             for entry in pending[:]:
                 window = next((item for item in windows
                                if item.get_xid() not in moved
@@ -247,10 +252,17 @@ class Desktop:
                 x, y, width, height = entry["geometry"]
                 left, top, sw, sh = area
                 width, height = min(width, sw), min(height, sh)
+                workspace_id = entry.get("workspace")
+                if isinstance(workspace_id, int) and 0 <= workspace_id < self.screen.get_workspace_count():
+                    window.move_to_workspace(self.screen.get_workspace(workspace_id))
                 self.set_geometry(window, (max(left, min(x, left + sw - width)),
                                            max(top, min(y, top + sh - height)), width, height))
                 if entry["maximized"]:
                     window.maximize()
+                if entry.get("fullscreen"):
+                    window.set_fullscreen(True)
+                if entry.get("minimized"):
+                    window.minimize()
                 moved.add(window.get_xid())
                 pending.remove(entry)
             if time.monotonic() >= deadline:

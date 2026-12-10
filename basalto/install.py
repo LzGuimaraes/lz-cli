@@ -172,6 +172,55 @@ def remove_shortcuts(receipt):
     Gio.Settings.sync()
 
 
+def set_shortcuts_enabled(feature, enabled):
+    from gi.repository import Gio, GLib
+    groups = {
+        "launcher": {"launcher"}, "terminal": {"terminal"},
+        "windows": {"left", "right", "tile2", "tile3", "tile4", "center", "above", "pip"},
+    }
+    if feature not in groups:
+        return
+    receipt = read(INSTALLATION, {})
+    if not receipt:
+        return
+    media, wm = Gio.Settings.new(MEDIA), Gio.Settings.new(WM)
+    paths = media.get_strv("custom-keybindings")
+    scope = {f"{CUSTOM_ROOT}basalto-{identifier}/" for identifier in groups[feature]}
+    current = {path: bind for path, bind in receipt.get("shortcuts", {}).items() if path in scope}
+    if not enabled:
+        for path in current:
+            if Gio.Settings.new_with_path(CUSTOM, path).get_string("command").startswith(f'"{BIN}" '):
+                paths = [item for item in paths if item != path]
+        if feature == "launcher" and receipt.get("menu_applied") == wm.get_strv("activate-window-menu"):
+            previous = receipt.get("native_menu")
+            if previous is None:
+                wm.reset("activate-window-menu")
+            else:
+                wm.set_value("activate-window-menu", GLib.Variant.parse(GLib.VariantType.new("as"), previous, None, None))
+    else:
+        used = keys_in_use([path for path in paths if path not in scope])
+        for path, accelerator in current.items():
+            entry = Gio.Settings.new_with_path(CUSTOM, path)
+            if not entry.get_string("command").startswith(f'"{BIN}" '):
+                continue
+            if path in paths:
+                continue
+            conflicts = used.get(binding_id(accelerator), [])
+            if (feature == "launcher" and conflicts and "menu_applied" in receipt
+                    and set(conflicts) == {(WM, "activate-window-menu")}):
+                replacement = [item for item in wm.get_strv("activate-window-menu")
+                               if binding_id(item) != binding_id(accelerator)]
+                if replacement == receipt["menu_applied"]:
+                    wm.set_strv("activate-window-menu", replacement)
+                    conflicts = []
+            if conflicts:
+                continue
+            paths.append(path)
+    if not media.set_strv("custom-keybindings", paths):
+        raise BasaltoError("Não foi possível alterar os atalhos desta função.")
+    Gio.Settings.sync()
+
+
 def link_release(name):
     if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9-]{4,80}", name):
         raise BasaltoError("Identificador de instalação inválido.")
@@ -235,6 +284,10 @@ def install(source):
     link_release(candidate)
     try:
         shortcuts(receipt)
+        write(INSTALLATION, receipt)
+        for feature, enabled in config()["features"].items():
+            if not enabled:
+                set_shortcuts_enabled(feature, False)
         run("systemctl", "--user", "daemon-reload")
         run("systemctl", "--user", "enable", "--now", "basalto-desktop.service")
         if old:
@@ -272,6 +325,13 @@ def uninstall():
         if destination.is_file() and not destination.is_symlink() and destination.read_text() == receipt["unit_files"].get(name):
             destination.unlink()
     remove_shortcuts(receipt)
+    from gi.repository import Gio
+    from .windows import DROPDOWN_PROFILE
+    profiles = Gio.Settings.new("org.gnome.Terminal.ProfilesList")
+    identifiers = profiles.get_strv("list")
+    if DROPDOWN_PROFILE in identifiers and profiles.get_string("default") != DROPDOWN_PROFILE:
+        profiles.set_strv("list", [item for item in identifiers if item != DROPDOWN_PROFILE])
+        Gio.Settings.sync()
     app = APPLICATIONS / "basalto-control.desktop"
     for path, content in ((app, APP_ENTRY.format(binary=BIN)), (BIN, WRAPPER)):
         if path.is_file() and not path.is_symlink() and path.read_text() == content:
