@@ -25,7 +25,8 @@ class HelpView(unittest.TestCase):
             parser().print_help(output)
             colored = output.getvalue()
             self.assertIn("\x1b[", colored)
-            self.assertIn("BASALTO", colored)
+            title = re.sub(r"\x1b\[[0-9;]*m", "", colored.splitlines()[0])
+            self.assertEqual(title, "Lz  DESKTOP TOOLKIT / LZ CLI")
             self.assertIn("PRODUTIVIDADE", colored)
             self.assertIn("lz <comando> --help", colored)
             self.assertNotIn(";48;", colored)
@@ -81,7 +82,7 @@ with patch.object(style, 'BACKUP', base / 'state/style.json'), patch.object(styl
     style.apply_style()
     assert profile.get_string('background-color') == '#0D1521'
     assert profile.get_string('font') == 'JetBrainsMono Nerd Font Mono 12'
-    assert 'luiz@basalto' in zsh.read_text()
+    assert 'luiz@Lz' in zsh.read_text()
     assert '' in zsh.read_text()
     style.restore_style()
     assert profile.get_string('background-color') == '#112233'

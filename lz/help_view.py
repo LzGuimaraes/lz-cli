@@ -6,6 +6,8 @@ import shutil
 import sys
 import textwrap
 
+from . import CLI_NAME
+
 
 RESET = "\x1b[0m"
 TEXT = "197;208;223"
@@ -80,7 +82,7 @@ def columns(sections, width):
 
 
 def render(commands, width):
-    title = color("BASALTO", CYAN, bold=True)
+    title = color(CLI_NAME.capitalize(), CYAN, bold=True)
     signature = color("DESKTOP TOOLKIT / LZ CLI", MUTED)
     usage = color("Uso", TEXT, bold=True) + "  lz <comando> [opções]"
     return "\n".join([

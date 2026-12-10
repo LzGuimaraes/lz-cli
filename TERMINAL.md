@@ -1,6 +1,6 @@
-# Terminal Basalto
+# Terminal Lz
 
-O Basalto é o nome visual do Terminal e da ajuda da CLI Lz. O prompt usa o rótulo literal luiz@basalto e mostra o diretório atual na primeira linha. O símbolo na segunda linha indica onde digitar.
+O prompt do Terminal Lz mostra **luiz@Lz** e o diretório atual na primeira linha. O símbolo na segunda linha indica onde digitar.
 
 ## Camadas da aparência
 

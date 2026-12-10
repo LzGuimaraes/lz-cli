@@ -1,6 +1,6 @@
 # Alterações
 
-## Refinamento do Terminal Basalto
+## Refinamento do Terminal Lz
 
 - Controles circulares com ícones de hover e foco, margens de 18 px e paleta consistente.
 - Prompt segmentado com JetBrainsMono Nerd Font Mono a 12 pt, rótulo visual e linha de comando própria.

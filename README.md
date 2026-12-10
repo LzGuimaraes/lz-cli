@@ -23,6 +23,6 @@ Na página **Desktop** você pode ativar o encaixe ao abrir novas janelas e esco
     lz backup
     lz backup --list
 
-Para aplicar ou desfazer o visual Basalto do terminal, use **lz terminal --style** ou **lz terminal --restore-style**. A ajuda de primeiro nível agrupa comandos e se ajusta à largura. [Aparência e recuperação do Terminal](TERMINAL.md)
+Para aplicar ou desfazer o visual do Terminal Lz, use **lz terminal --style** ou **lz terminal --restore-style**. A ajuda de primeiro nível agrupa comandos e se ajusta à largura. [Aparência e recuperação do Terminal](TERMINAL.md)
 
 Leia [instalação](INSTALL.md), [arquitetura](ARCHITECTURE.md), [recuperação](RECOVERY.md), [segurança](SECURITY.md) e [estado dos recursos](ROADMAP.md).
