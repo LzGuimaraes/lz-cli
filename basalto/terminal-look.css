@@ -1,0 +1,48 @@
+terminal-window headerbar.titlebar {
+    min-height: 32px;
+    padding: 5px 11px;
+    background-color: #192a42;
+    background-image: linear-gradient(to right, #1b3550, #1d2d49 58%, #172438);
+    border-bottom: 1px solid #4a5e7d;
+}
+
+terminal-window headerbar.titlebar .title {
+    color: #eef5ff;
+}
+
+terminal-window headerbar button.titlebutton.close {
+    background-color: #f18b9a;
+    color: #2e1522;
+}
+
+terminal-window headerbar button.titlebutton.minimize {
+    background-color: #fac788;
+    color: #312217;
+}
+
+terminal-window headerbar button.titlebutton.maximize {
+    background-color: #62d9a4;
+    color: #102a23;
+}
+
+terminal-window headerbar button.image-button:not(.titlebutton) {
+    color: #d4e0f1;
+}
+
+terminal-window headerbar button.image-button:not(.titlebutton):hover,
+terminal-window headerbar button.image-button:not(.titlebutton):focus-visible {
+    background-color: #324b6a;
+    border-color: #7898bb;
+}
+
+terminal-window vte-terminal {
+    padding: 8px 12px;
+}
+
+terminal-window scrollbar.vertical {
+    background-color: #15243a;
+}
+
+terminal-window scrollbar.vertical slider {
+    background-color: #475e7e;
+}

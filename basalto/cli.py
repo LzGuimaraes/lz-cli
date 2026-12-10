@@ -1,6 +1,5 @@
 """Interface de linha de comando do Basalto."""
 
-import argparse
 import json
 import os
 import sys
@@ -9,6 +8,7 @@ from pathlib import Path
 from . import CLI_NAME, __version__, clipboard, system
 from .core import (BasaltoError, DEFAULT, HOME, STATE, backups, config, import_config, read,
                    require_feature, restore, run, save_config, snapshot, unit, write)
+from .help_view import ArgumentParser
 
 
 FEATURES = {
@@ -41,10 +41,12 @@ def change_feature(feature, enabled):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Basalto")
+    root = ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Basalto")
+    root.commands = []
     root.add_argument("--version", action="version", version=__version__)
-    sub = root.add_subparsers(dest="operation")
+    sub = root.add_subparsers(dest="operation", title="comandos", metavar="comando")
     def add(name, description):
+        root.commands.append((name, description))
         return sub.add_parser(name, help=description, description=description)
     for name, description in (("status", "Sessão, recursos e métricas"), ("doctor", "Diagnóstico somente leitura"),
                               ("monitor", "Monitores e área disponível")):
@@ -57,7 +59,10 @@ def parser():
         item.add_argument("--no-apps", action="store_true", help="Aplicar somente preferências")
     add("launcher", "Abrir a central de comandos")
     add("gui", "Abrir o Basalto Control Center")
-    add("terminal", "Alternar o terminal flutuante")
+    item = add("terminal", "Alternar o terminal flutuante ou ajustar sua aparência")
+    styling = item.add_mutually_exclusive_group()
+    styling.add_argument("--style", action="store_true", help="Aplicar a aparência azul do Terminal")
+    styling.add_argument("--restore-style", action="store_true", help="Restaurar a aparência anterior do Terminal")
     add("capture", "Selecionar uma região da tela")
     add("timer", "Abrir temporizador ou cronômetro")
     add("daemon", "Executar ações agendadas da sessão")
@@ -179,6 +184,10 @@ def rollback():
 
 def dispatch(args):
     op = args.operation
+    if op == "terminal" and (args.style or args.restore_style):
+        from .terminal_style import apply_style, restore_style
+        (restore_style if args.restore_style else apply_style)()
+        return
     feature = {"launcher": "launcher", "window": "windows", "session": "windows", "terminal": "terminal",
                "capture": "capture", "clean": "downloads"}.get(op)
     if feature:

@@ -23,4 +23,6 @@ Na página **Desktop** você pode ativar o encaixe ao abrir novas janelas e esco
     lz backup
     lz backup --list
 
+Para aplicar o tema azul do GNOME Terminal e o prompt segmentado do Zsh, use **lz terminal --style**. Para desfazer o visual, use **lz terminal --restore-style**. A ajuda de primeiro nível usa tabelas coloridas em terminais interativos UTF-8 e oferece saída de texto para redirecionamentos ou com **NO_COLOR=1**.
+
 Leia [instalação](INSTALL.md), [arquitetura](ARCHITECTURE.md), [recuperação](RECOVERY.md), [segurança](SECURITY.md) e [estado dos recursos](ROADMAP.md).

@@ -1,5 +1,10 @@
 # Alterações
 
+## Aparência do Terminal
+
+- Ajuda de primeiro nível com tabelas adaptáveis, cor interativa e fallback para texto.
+- Perfil azul e prompt segmentado opcionais, com restauração por comando.
+
 ## 0.1.1
 
 - A CLI agora usa o comando **lz**.
