@@ -24,12 +24,14 @@ def color(text, foreground, *, background=None, bold=False):
     return f"\x1b[{style}m{text}{RESET}"
 
 
-def frame(rows, width):
+def frame(title, rows, width):
     marker_width = max(len(key) for key, _ in rows)
     label_width = marker_width + 2
     body_width = width - label_width - 5
     edge = lambda text: color(text, BORDER)
-    lines = [edge("╭" + "─" * (width - 2) + "╮")]
+    caption = f" {title} "
+    lines = [edge("╭─") + color(caption, TEXT, bold=True)
+             + edge("─" * (width - len(caption) - 3) + "╮")]
     for name, description in rows:
         wrapped = textwrap.wrap(description, body_width) or [""]
         for index, part in enumerate(wrapped):
@@ -43,10 +45,6 @@ def frame(rows, width):
     return lines
 
 
-def heading(title, width):
-    return color(title, TEXT, bold=True) + " " + color("─" * (width - len(title) - 1), BORDER)
-
-
 def render(commands, width):
     title = " lz "
     subtitle = " Ferramentas do desktop Basalto"
@@ -55,11 +53,8 @@ def render(commands, width):
         color(title, CYAN, background=TITLE_BG, bold=True)
         + color(subtitle.ljust(width - len(title)), TEXT, background=TITLE_BG, bold=True),
         "",
-        heading("Comandos", width),
-        *frame(commands, width),
-        heading("Opções", width),
-        *frame([("-h, --help", "Mostrar esta ajuda"), ("--version", "Mostrar a versão instalada")], width),
-        "",
+        *frame("Comandos", commands, width),
+        *frame("Opções", [("-h, --help", "Mostrar esta ajuda"), ("--version", "Mostrar a versão instalada")], width),
         color("Ajuda por comando", VIOLET, bold=True) + "  lz <comando> --help",
     ]) + "\n"
 

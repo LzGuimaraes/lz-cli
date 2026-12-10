@@ -41,6 +41,8 @@ class HelpView(unittest.TestCase):
                 lines = controls.sub("", render(parser().commands, width)).splitlines()
                 self.assertLessEqual(max(map(len, lines)), width)
                 self.assertTrue(any("clipboard" in line for line in lines))
+                if width >= 102:
+                    self.assertLessEqual(len(lines), 36)
 
 
 class StyleRecovery(unittest.TestCase):
