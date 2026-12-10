@@ -1,0 +1,14 @@
+[Unit]
+Description=Recursos do desktop Basalto
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Type=exec
+ExecStart="@BASALTO@" daemon
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

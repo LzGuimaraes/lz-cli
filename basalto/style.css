@@ -1,0 +1,68 @@
+.basalto {
+    background-color: #101c23;
+    color: #e3eef0;
+    font-family: "Ubuntu", sans-serif;
+}
+
+.basalto .surface, .basalto .result-list {
+    background-color: #172830;
+    border-radius: 12px;
+}
+
+.basalto .section-title {
+    font-size: 25px;
+    font-weight: 700;
+    color: #edf5f6;
+}
+
+.basalto .subtitle, .basalto .muted {
+    color: #a9bec5;
+}
+
+.basalto .metric {
+    font-size: 23px;
+    font-weight: 700;
+    color: #a3e2db;
+}
+
+.basalto .launcher-entry {
+    background: #1c313a;
+    color: #f0f8f8;
+    border: 1px solid #4b777e;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 15px;
+}
+
+.basalto .result-list row {
+    color: #e3eef0;
+    padding: 7px 10px;
+    border-radius: 8px;
+}
+
+.basalto .result-list row:hover {
+    background-color: #233b45;
+}
+
+.basalto .result-list row:selected {
+    background-color: #2c514f;
+    color: #f1fcfb;
+}
+
+.basalto .result-icon {
+    color: #90dace;
+}
+
+.basalto .sidebar {
+    background: #132229;
+    border-right: 1px solid #2b4149;
+}
+
+.basalto button.suggested-action {
+    background: #2b6564;
+    color: #f2fafa;
+}
+
+.basalto .feedback {
+    color: #b3d8d5;
+}

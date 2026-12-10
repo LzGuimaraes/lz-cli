@@ -1,0 +1,100 @@
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from basalto import clipboard, search, system
+from basalto.core import BasaltoError, valid_setting
+from basalto.daemon import corner_at, night_hours
+from basalto.windows import geometry_for
+
+
+class Calculator(unittest.TestCase):
+    def test_arithmetic_and_limits(self):
+        self.assertEqual(search.calculate("(16 + 4) / 2"), "10")
+        for bad in ("__import__('os')", "2 ** 999", "1 / 0", "'text'", "1e999", "(-3) ** .1"):
+            with self.subTest(bad=bad), self.assertRaises(BasaltoError):
+                search.calculate(bad)
+
+    def test_file_search_ignores_hidden_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Anotação.txt").touch()
+            (root / ".anotacao.txt").touch()
+            (root / "anotacao-link").symlink_to(root / "Anotação.txt")
+            self.assertEqual([path.name for path in search.files("anotacao", [root])], ["Anotação.txt"])
+
+
+class Clipboard(unittest.TestCase):
+    def test_privacy_and_transforms(self):
+        self.assertTrue(clipboard.private_text("api_key: exemplo"))
+        self.assertTrue(clipboard.private_text("4111 1111 1111 1111"))
+        self.assertFalse(clipboard.private_text("uma anotação comum"))
+        self.assertEqual(clipboard.format_text('{"a":1}', "json"), '{\n  "a": 1\n}')
+        self.assertEqual(clipboard.format_text("select 'from' from docs", "sql"), "SELECT 'from'\nFROM docs")
+        self.assertIn("\n", clipboard.format_text("<a><b>7</b></a>", "xml"))
+        with self.assertRaises(BasaltoError):
+            clipboard.format_text("<!DOCTYPE a><a/>", "xml")
+
+    def test_history_deduplicates_pins_and_rejects_secrets(self):
+        prefs = {"clipboard": {"enabled": True, "days": 7, "items": 150}}
+        with tempfile.TemporaryDirectory() as state, patch.object(clipboard, "STATE", Path(state)), \
+                patch.object(clipboard, "config", return_value=prefs):
+            self.assertFalse(clipboard.record("text", "senha: exemplo"))
+            self.assertTrue(clipboard.record("text", "Teste 100% seguro"))
+            self.assertTrue(clipboard.record("text", "Teste 100% seguro"))
+            self.assertEqual(clipboard.search("_"), [])
+            items = clipboard.search("100%")
+            self.assertEqual(len(items), 1)
+            clipboard.pin(items[0]["id"])
+            self.assertEqual(clipboard.search()[0]["pinned"], 1)
+            clipboard.clear()
+            self.assertEqual(clipboard.search(), [])
+
+
+class LayoutAndCorners(unittest.TestCase):
+    def test_geometry_with_monitor_origin(self):
+        self.assertEqual(geometry_for([.5, 0, .5, 1], (1366, 0, 1920, 1080)), (2334, 8, 944, 1064))
+        with self.assertRaises(BasaltoError):
+            geometry_for([.9, 0, .5, 1], (0, 0, 1920, 1080))
+
+    def test_corners_leave_outer_pixels_for_circular_desktop(self):
+        area = (0, 218, 1366, 768)
+        self.assertIsNone(corner_at(0, 218, area))
+        self.assertEqual(corner_at(18, 235, area), "top-left")
+        self.assertTrue(night_hours(23, 21, 7))
+        self.assertFalse(night_hours(12, 21, 7))
+
+    def test_restore_allowlist(self):
+        self.assertTrue(valid_setting("/org/gnome/desktop/interface/accent-color"))
+        self.assertFalse(valid_setting("/org/gnome/desktop/lockdown/disable-lock-screen"))
+        self.assertFalse(valid_setting("/org/gnome/terminal/legacy/profiles:/:11111111-1111-1111-1111-111111111111/custom-command"))
+
+
+class Downloads(unittest.TestCase):
+    def test_preview_move_and_undo_preserve_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "downloads"
+            state = Path(directory) / "state"
+            root.mkdir()
+            one = root / "A.pdf"
+            dupe = root / "B.pdf"
+            for path in (one, dupe):
+                path.write_bytes(b"duplicate")
+                old = time.time() - 60 * 60 * 72
+                os.utime(path, (old, old))
+            with patch.object(system, "STATE", state), patch.object(system, "downloads_root", return_value=root), \
+                    patch.object(system, "audit"):
+                preview = system.downloads_plan(root, duplicates=True)
+                self.assertEqual(preview["duplicates"], [["A.pdf", "B.pdf"]])
+                self.assertTrue(one.exists())
+                self.assertEqual(system.move_downloads(), (2, 0))
+                self.assertEqual((root / "Documentos/A.pdf").read_bytes(), b"duplicate")
+                self.assertEqual(system.move_downloads(undo=True), (2, 0))
+                self.assertEqual(one.read_bytes(), b"duplicate")
+
+
+if __name__ == "__main__":
+    unittest.main()

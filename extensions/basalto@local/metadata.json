@@ -1,0 +1,7 @@
+{
+  "uuid": "basalto@local",
+  "name": "Basalto",
+  "description": "Atalhos para as ferramentas locais do Basalto",
+  "shell-version": ["48"],
+  "version": 1
+}

@@ -1,0 +1,15 @@
+[Unit]
+Description=Histórico local da área de transferência Basalto
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+ConditionEnvironment=XDG_SESSION_TYPE=x11
+
+[Service]
+Type=exec
+ExecStart="@BASALTO@" clipboard watch
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target
