@@ -5,7 +5,7 @@ import re
 import shlex
 from pathlib import Path
 
-from .core import HOME, LzError, config, launch, run, save_config
+from .core import HOME, LzError, config, launch, run, safe_text, save_config
 
 
 def projects():
@@ -116,6 +116,10 @@ def register(item):
         command = commands.add_parser(operation)
         if operation == "logs":
             command.add_argument("unit")
+    item = commands.add_parser("start", help="Executar um comando salvo no diretório do projeto")
+    item.add_argument("name")
+    item.add_argument("command")
+    item.add_argument("--yes", action="store_true", help="Confirmar a execução do comando exibido")
 
 
 def dispatch(args):
@@ -127,9 +131,18 @@ def dispatch(args):
         add(args.name, args.path)
     elif action == "open":
         open_project(args.name, args.editor)
+    elif action == "start":
+        from .cli import required_confirmation
+        path = selected(args.name)
+        argv = config()["commands"].get(args.command)
+        if not argv:
+            raise LzError("Cadastre primeiro esse comando nas preferências Lz.")
+        print(safe_text(str(path)))
+        print(safe_text(shlex.join(argv)), flush=True)
+        required_confirmation(args.yes, "Executar este comando salvo no projeto?")
+        launch(argv, cwd=path)
     elif action in {None, "gui"}:
         from .productivity_ui import show_dev
         show_dev()
     else:
-        from .ai.service import safe_text
         print(safe_text(inspect(action, getattr(args, "unit", None))))

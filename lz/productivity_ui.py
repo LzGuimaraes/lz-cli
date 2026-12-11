@@ -4,8 +4,7 @@ import json
 from pathlib import Path
 
 from . import dev_center, notes
-from .ai.service import safe_text
-from .core import LzError
+from .core import LzError, safe_text
 from .ui_base import GLib, Gtk, action, attach_style, guard, in_background, label, textview, vertical
 
 

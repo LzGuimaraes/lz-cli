@@ -5,13 +5,14 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 from contextlib import contextmanager
 from fcntl import LOCK_EX, flock
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import time, time_ns
 
-from .core import STATE, LzError, private_dir
+from .core import STATE, LzError, private_dir, safe_text
 from .smartsearch import eligible, file_data
 
 ROOT = STATE / "versions"
@@ -133,15 +134,73 @@ def restore(path, identity, destination):
     return destination
 
 
+def watch(directory, exclusions=()):
+    from gi.repository import Gio, GLib
+
+    folder_path = source_path(directory)
+    if not folder_path.is_dir() or folder_path in {Path("/"), Path.home()}:
+        raise LzError("Escolha uma pasta de trabalho específica para observar.")
+    monitor = Gio.File.new_for_path(str(folder_path)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+    pending = {}
+    loop = GLib.MainLoop()
+    interrupted = False
+
+    def stop():
+        nonlocal interrupted
+        interrupted = True
+        loop.quit()
+        return True
+
+    def record(path):
+        pending.pop(path, None)
+        if path.is_file() and not path.is_symlink():
+            try:
+                save(path)
+            except (LzError, OSError) as exc:
+                import sys
+                print(safe_text(str(exc)), file=sys.stderr)
+        return False
+
+    def changed(_monitor, file, other, event):
+        if event not in {Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.MOVED_IN,
+                         Gio.FileMonitorEvent.RENAMED}:
+            return
+        incoming = other if event == Gio.FileMonitorEvent.RENAMED else file
+        raw = incoming.get_path() if incoming is not None else None
+        if raw is None:
+            return
+        path = Path(raw)
+        if path.parent != folder_path or not eligible(path, exclusions):
+            return
+        if path in pending:
+            GLib.source_remove(pending.pop(path))
+        if len(pending) < 64:
+            pending[path] = GLib.timeout_add(450, record, path)
+
+    monitor.connect("changed", changed)
+    signal_id = GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, stop)
+    try:
+        loop.run()
+    finally:
+        GLib.source_remove(signal_id)
+        monitor.cancel()
+        for timeout in pending.values():
+            GLib.source_remove(timeout)
+    if interrupted:
+        raise KeyboardInterrupt
+
+
 def register(item):
-    item.add_argument("action", choices=("save", "list", "diff", "restore"))
+    item.add_argument("action", choices=("save", "list", "diff", "restore", "watch"))
     item.add_argument("path", type=Path)
     item.add_argument("ids", nargs="*")
     item.add_argument("--to", type=Path, help="Novo arquivo para recuperar o conteúdo")
+    item.add_argument("--exclude", action="append", default=[], help="Nome excluído do monitoramento, repetível")
+    item.add_argument("--yes", action="store_true", help="Confirmar o monitoramento da pasta")
 
 
 def execute(args):
-    count = {"save": 0, "list": 0, "diff": 2, "restore": 1}[args.action]
+    count = {"save": 0, "list": 0, "diff": 2, "restore": 1, "watch": 0}[args.action]
     if len(args.ids) != count or bool(args.to) != (args.action == "restore"):
         raise LzError("Confira os IDs e o destino exigidos pela ação.", hint="Use lz versions --help.", status=2)
     if args.action == "save":
@@ -150,4 +209,10 @@ def execute(args):
         return list_versions(args.path)
     if args.action == "diff":
         return compare(args.path, *args.ids)
+    if args.action == "watch":
+        from .cli import required_confirmation
+        required_confirmation(args.yes, "Registrar versões dos arquivos desta pasta?")
+        print("Observando " + safe_text(str(args.path)) + " · Ctrl + C para parar", flush=True)
+        watch(args.path, args.exclude)
+        return None
     return str(restore(args.path, args.ids[0], args.to))

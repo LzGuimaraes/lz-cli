@@ -15,7 +15,7 @@ Na central de comandos, digite `conteúdo: termo` para pesquisa textual nas past
     lz versions diff ~/Documentos/rascunho.md ID_ANTERIOR ID_RECENTE
     lz versions restore ~/Documentos/rascunho.md ID_ANTERIOR --to ~/Documentos/recuperado.md
 
-O registro é manual por arquivo, com 4 MiB por arquivo, até dez versões por arquivo, retenção de 30 dias aplicada em novos registros e teto total de 64 MiB. A recuperação grava em um novo arquivo com permissões privadas. Versões ficam no estado privado da conta.
+O registro tem limite de 4 MiB por arquivo, até dez versões por arquivo, retenção de 30 dias aplicada em novos registros e teto total de 64 MiB. Para observar os arquivos diretamente dentro de uma pasta, execute `lz versions watch PASTA` e confirme. O monitoramento usa eventos do sistema, aceita `--exclude NOME` e termina com Ctrl + C. A recuperação grava em um novo arquivo com permissões privadas. Versões ficam no estado privado da conta.
 
 ## Notas rápidas
 
@@ -43,4 +43,4 @@ Os comandos existentes `lz session save NOME` e `lz session restore NOME` mantê
 - **Gestos.** O mesmo fluxo de movimento alimenta o desktop circular. Um protótipo precisa de modificador explícito, cancelamento e teste com arraste e cantos antes de ativação em conta real.
 - **Foco.** O perfil de estudo existente controla banners. Detecção de janela ativa em X11 pode usar Wnck. Uma política automática precisa evitar mudanças de foco enquanto o usuário digita.
 - **Notificações.** Filtros e prioridades são funções do shell e das aplicações. Um histórico novo precisa de integração consentida com a sessão e política de retenção. Os perfis existentes são a alternativa disponível.
-- **Desenvolvimento.** Inicialização de ambientes e ações de Docker aguardam um fluxo explícito de revisão de argumentos e serviços. A inspeção atual funciona separadamente.
+- **Desenvolvimento.** Use `lz dev-center start PROJETO COMANDO` para revisar e executar um comando previamente cadastrado nas preferências Lz. A inspeção de Docker permanece disponível pelo socket local.
