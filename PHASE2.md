@@ -28,7 +28,7 @@ Arquivos de restauração anteriores da conta incluem caminhos, estados e config
 | Recurso | Ubuntu 25.04 · GNOME 48 · X11 | GNOME Wayland | Ubuntu 24.04 e 26.04 LTS, Debian, Fedora, Mint e Arch |
 |---|---|---|---|
 | CLI e validação de configuração | Validado por testes automatizados | Experimental | Pendente de testes em instalação real |
-| GTK, captura, clipboard e terminal flutuante | Validação histórica em GNOME 48. Repetição depende de sessão de teste dedicada | GTK experimental. Use Print do GNOME para captura. Histórico global e terminal flutuante indisponíveis | Pendente |
+| GTK, captura, clipboard e terminal flutuante | Validação histórica em GNOME 48. Repetição depende de sessão de teste dedicada | O assistente e o instalador abriram em GNOME 48 Wayland aninhado. Use Print do GNOME para captura. Histórico global e terminal flutuante indisponíveis | Pendente |
 | Atalhos GNOME | Validação histórica. Verificação de dependências disponível | Experimental via atalhos nativos do GNOME | Pendente |
 | Janelas, cantos e passagem circular | Implementações X11. Validação física da passagem incorporada ainda pendente | Indisponível. Use atalhos de janelas e workspaces do compositor | Pendente. KDE, Cinnamon, XFCE e Hyprland precisam de validação própria |
 
@@ -68,3 +68,18 @@ Fontes de protocolo e limites [GlobalShortcuts](https://flatpak.github.io/xdg-de
 - `/usr/bin/python3 scripts/benchmark.py --baseline DIRETÓRIO` alterna as execuções da CLI com um checkout de referência. Exibe medianas de tempo e RSS de pico, e mede o tamanho do código e dos assets de runtime.
 - `PYTHONPATH=. /usr/bin/python3 tests/gtk_smoke.py` usa HOME temporário e GSettings em memória. Execute em uma tela de testes. O smoke test mede o mapeamento, CPU durante 2,5 s em repouso, RSS da sequência e a variação de RSS após reabrir o Control Center 12 vezes. A variação inclui caches do GTK e do alocador.
 - `/usr/bin/python3 scripts/build-release.py DIRETÓRIO` gera e permite inspecionar os dois instaladores localmente. O workflow inclui Ubuntu 24.04 e 26.04 como ambientes-alvo de CI. A execução da CI depende do repositório remoto. [Imagens dos runners](https://github.com/actions/runner-images)
+
+## Resultados medidos
+
+| CLI, mediana de 11 execuções por revisão | `6018cb4` | Candidato `8d07f67` |
+|---|---:|---:|
+| `lz help` | 85,0 ms · 20.584 KiB de RSS de pico | 85,3 ms · 20.340 KiB |
+| `lz --version` | 74,3 ms · 20.604 KiB | 71,9 ms · 20.308 KiB |
+| `lz status --json` | 214,6 ms · 21.924 KiB | 208,8 ms · 21.788 KiB |
+| Código e assets de runtime, excluídos caches | 199.595 bytes | 336.739 bytes |
+
+Uma rodada no Xephyr mediu 151,4 → 162,9 ms para mapear o Control Center e 74,2 → 46,9 ms para a central de comandos. O Control Center usou 20 ms de CPU em 2,5 s nas duas revisões. A reabertura de 12 instâncias do painel acrescentou 2.420 KiB no processo de referência e 356 KiB no candidato. Os valores GUI representam uma rodada e incluem a dinâmica de caches e inicialização da sessão X11 de teste.
+
+O monitor de versões gravou um arquivo de teste por evento e terminou com SIGINT. Os adaptadores foram exercitados com respostas de teste. Os testes do transporte HTTP usaram um servidor no loopback. Os testes de instalações foram feitos em contas temporárias. O instalador genérico foi usado para instalar e remover a CLI, e o executável do pacote Debian foi iniciado a partir da extração do pacote. Dois builds no mesmo ambiente produziram os mesmos SHA-256. O site foi conferido em larguras de 400 e 1440 px, com imagens capturadas no Xephyr.
+
+A validação pendente inclui autenticação e cotas de contas reais, captura e arraste na sessão física de dois monitores, serviços do instalador completo, distribuição em Ubuntu LTS e em outras distribuições, e recursos Wayland que exigem integração própria com o compositor.
