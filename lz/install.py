@@ -1,6 +1,9 @@
 """Instalação e remoção por conta com versões lado a lado."""
 
 import os
+from fcntl import LOCK_EX, flock
+from functools import wraps
+from importlib.resources import files
 import re
 import shutil
 import sys
@@ -23,6 +26,7 @@ MEDIA = "org.gnome.settings-daemon.plugins.media-keys"
 CUSTOM = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 CUSTOM_ROOT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
 SERVICE_NAMES = ("lz-desktop.service", "lz-clipboard.service")
+CIRCULAR_SERVICE = "passagem-telas.service"
 BINDINGS = (
     ("launcher", "Central de comandos Lz", "<Alt>space", "launcher"),
     ("terminal", "Terminal flutuante Lz", "F12", "terminal"),
@@ -72,6 +76,39 @@ def owned_write(path, content, old=None, mode=0o644):
             staged.write_text(content)
             staged.chmod(mode)
             staged.replace(path)
+
+
+def serialized(operation):
+    @wraps(operation)
+    def locked(*args, **kwargs):
+        private_dir(STATE)
+        fd = os.open(STATE / "installation.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+        with os.fdopen(fd, "rb") as lock:
+            flock(lock, LOCK_EX)
+            return operation(*args, **kwargs)
+    return locked
+
+
+def install_circular():
+    """Adota apenas a unidade criada pelo Lz. Uma unidade local é usada como está."""
+    target = UNITS / CIRCULAR_SERVICE
+    if target.exists() or target.is_symlink():
+        return
+    result = run("systemctl", "--user", "show", "--property=LoadState", "--value",
+                 CIRCULAR_SERVICE, check=False)
+    if result.stdout.strip() not in {"", "not-found"}:
+        return
+    if not BIN.is_file():
+        raise LzError("Instale o Lz na conta antes de ativar o desktop circular.")
+    if read(INSTALLATION, {}).get("mode") == "minimal":
+        raise LzError("O serviço circular requer a instalação completa.")
+    content = files("lz").joinpath(CIRCULAR_SERVICE).read_text().replace("@LZ@", str(BIN))
+    owned_write(target, content)
+    try:
+        run("systemctl", "--user", "daemon-reload")
+    except LzError:
+        remove_owned(target, content)
+        raise
 
 
 def binding_id(value):
@@ -237,15 +274,28 @@ def link_release(name):
         stage.replace(pointer)
 
 
+@serialized
 def switch_release(receipt):
+    if receipt != read(INSTALLATION, {}):
+        raise LzError("A instalação mudou. Consulte o estado antes de tentar novamente.")
     previous = receipt["previous"]
-    snapshot("antes de reverter versão")
+    if receipt.get("mode") != "minimal":
+        snapshot("antes de reverter versão")
     link_release(previous["release"])
     switched = {**receipt, **previous, "command": CLI_NAME,
                 "previous": release_record(receipt)}
-    write(INSTALLATION, switched)
-    unit("try-restart", "lz-desktop.service")
-    unit("try-restart", "lz-clipboard.service")
+    try:
+        write(INSTALLATION, switched)
+        if receipt.get("mode") != "minimal":
+            for name in SERVICE_NAMES:
+                unit("try-restart", name)
+    except (LzError, OSError):
+        link_release(receipt["release"])
+        write(INSTALLATION, receipt)
+        if receipt.get("mode") != "minimal":
+            for name in SERVICE_NAMES:
+                run("systemctl", "--user", "try-restart", name, check=False)
+        raise
     audit("versão revertida", revision=previous["revision"])
     print(f"Lz voltou para {previous['revision']}.")
 
@@ -272,6 +322,66 @@ def remove_owned(path, content):
         path.unlink()
 
 
+def stage_release(source, revision):
+    candidate = f"{revision}-{time.time_ns()}"
+    private_dir(APP)
+    private_dir(APP / "releases")
+    dest = APP / "releases" / candidate
+    dest.mkdir(mode=0o700)
+    try:
+        shutil.copytree(source / "lz", dest / "lz", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    except BaseException:
+        shutil.rmtree(dest)
+        raise
+    return candidate
+
+
+def same_release(source, old):
+    previous = APP / "releases" / old["release"] / "lz"
+    def contents(root):
+        return {item.relative_to(root): item.read_bytes() for item in root.rglob("*")
+                if item.is_file() and "__pycache__" not in item.parts and item.suffix != ".pyc"}
+    return contents(previous) == contents(source / "lz")
+
+
+@serialized
+def install_minimal(source, relocate_from=None):
+    if os.geteuid() == 0:
+        raise LzError("Instale com a conta que vai usar o Lz.")
+    source = source.resolve()
+    old = read(INSTALLATION, {})
+    validate_source(source, old, relocate_from)
+    if old and old.get("mode") != "minimal":
+        raise LzError("Esta conta já tem uma instalação completa.", hint="Use lz update para atualizá-la.")
+    revision = system_revision(source)
+    previous = release_record(old) if old else None
+    created_wrapper = not BIN.exists()
+    if old and old.get("revision") == revision and same_release(source, old):
+        owned_write(BIN, WRAPPER, mode=0o755)
+        link_release(old["release"])
+        if old["source"] != str(source):
+            write(INSTALLATION, {**old, "source": str(source)})
+        print("Lz CLI já está instalado.")
+        return
+    candidate = stage_release(source, revision)
+    try:
+        owned_write(BIN, WRAPPER, mode=0o755)
+        link_release(candidate)
+        write(INSTALLATION, {"source": str(source), "revision": revision, "release": candidate,
+                             "mode": "minimal", "command": CLI_NAME, "previous": previous})
+    except (LzError, OSError):
+        if previous:
+            link_release(previous["release"])
+        elif (APP / "current").is_symlink() and (APP / "current").readlink().name == candidate:
+            (APP / "current").unlink()
+        if created_wrapper:
+            remove_owned(BIN, WRAPPER)
+        shutil.rmtree(APP / "releases" / candidate)
+        raise
+    print("Lz CLI instalado na conta.")
+
+
+@serialized
 def install(source, relocate_from=None):
     if os.geteuid() == 0:
         raise LzError("Instale com a conta da sessão gráfica.")
@@ -280,12 +390,7 @@ def install(source, relocate_from=None):
     rev = system_revision(source)
     validate_source(source, old, relocate_from)
     prior_config = snapshot("antes de instalar ou atualizar")
-    candidate = f"{rev}-{time.time_ns()}"
-    private_dir(APP)
-    private_dir(APP / "releases")
-    dest = APP / "releases" / candidate
-    dest.mkdir(mode=0o700)
-    shutil.copytree(source / "lz", dest / "lz", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    candidate = stage_release(source, rev)
     owned_write(BIN, WRAPPER, mode=0o755)
     owned_write(APPLICATIONS / "lz-control.desktop", APP_ENTRY.format(binary=BIN))
     for name in SERVICE_NAMES:
@@ -293,7 +398,7 @@ def install(source, relocate_from=None):
         existing = old.get("unit_files", {}).get(name)
         owned_write(UNITS / name, content, existing)
     receipt = {
-        **old, "source": str(source), "revision": rev, "release": candidate, "command": CLI_NAME,
+        **old, "source": str(source), "revision": rev, "release": candidate, "command": CLI_NAME, "mode": "full",
         "snapshot": prior_config.name,
         "previous": release_record(old) if "release" in old else None,
         "unit_files": {name: (UNITS / name).read_text() for name in SERVICE_NAMES},
@@ -329,10 +434,15 @@ def system_revision(source):
     return run("git", "-C", str(source), "rev-parse", "--short", "HEAD").stdout.strip()
 
 
+@serialized
 def uninstall():
     receipt = read(INSTALLATION, {})
     if not receipt:
         raise LzError("Não foi encontrada uma instalação do aplicativo Lz.")
+    if receipt.get("mode") == "minimal":
+        remove_owned(BIN, WRAPPER)
+        INSTALLATION.unlink()
+        return
     snapshot("antes de desinstalar")
     from .system import profile_off
     pending = profile_off()
@@ -343,6 +453,11 @@ def uninstall():
         destination = UNITS / name
         if destination.is_file() and not destination.is_symlink() and destination.read_text() == receipt["unit_files"].get(name):
             destination.unlink()
+    circular = UNITS / CIRCULAR_SERVICE
+    content = files("lz").joinpath(CIRCULAR_SERVICE).read_text().replace("@LZ@", str(BIN))
+    if circular.is_file() and not circular.is_symlink() and circular.read_text() == content:
+        run("systemctl", "--user", "disable", "--now", CIRCULAR_SERVICE)
+        remove_owned(circular, content)
     remove_shortcuts(receipt)
     from gi.repository import Gio
     from .windows import DROPDOWN_PROFILE

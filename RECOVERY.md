@@ -10,3 +10,6 @@
 As rotinas anteriores de aparência estão em ~/.local/share/lz-desktop. Para recuperar a aparência anterior à personalização visual, execute primeiro **estilo-mac.py restore** e, em seguida, **desktop.py restore**, usando Python do sistema e os arquivos dessa pasta.
 
 A migração para Lz guarda as versões instaladas anteriores em ~/.local/state/lz/migration/previous-releases.tar.gz. O comando **lz rollback** alterna entre as instalações que já usam os caminhos Lz.
+
+- **Perfil portátil.** Depois de `lz import PERFIL --apply`, use o ID que o comando exibiu com `lz restore ID`. Perfis portáteis carregam preferências Lz tipadas. O snapshot privado local também preserva os ajustes que ficaram fora da exportação.
+- **Instalação mínima.** Use `lz uninstall` para retirar o executável da conta. As preferências e os arquivos de recuperação ficam disponíveis.

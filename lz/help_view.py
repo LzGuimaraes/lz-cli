@@ -17,10 +17,11 @@ CYAN = "118;224;209"
 MUTED = "137;161;185"
 BORDER = "82;112;139"
 CATEGORIES = (
-    ("SISTEMA", ("status", "doctor", "monitor")),
+    ("SISTEMA", ("status", "doctor", "monitor", "platform")),
     ("PERFIS", ("dev", "study", "gaming", "night")),
     ("PRODUTIVIDADE", ("launcher", "gui", "terminal", "capture", "timer", "clipboard")),
-    ("MANUTENÇÃO", ("backup", "restore", "clean", "enable", "disable", "update", "rollback", "config")),
+    ("MANUTENÇÃO", ("backup", "restore", "export", "import", "clean", "enable", "disable", "install",
+                   "uninstall", "update", "rollback", "config")),
     ("JANELAS E SESSÃO", ("window", "session")),
     ("FERRAMENTAS DA CLI", ("help", "daemon")),
 )

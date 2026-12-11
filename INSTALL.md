@@ -20,3 +20,16 @@ O menu opcional para GNOME 48 pode exigir nova sessão antes da ativação.
 Para atualizar a aplicação usando o repositório Git local, execute **lz update** e **lz update --apply**.
 
 Ao mover o repositório de uma instalação existente, rode o instalador no novo checkout e passe **--relocate-from DIRETÓRIO_ANTERIOR**. A revisão instalada precisa estar no histórico do novo checkout.
+
+## Instalação por modalidade
+
+De um checkout local, use o Python do sistema. A verificação é somente leitura.
+
+    /usr/bin/python3 -m lz install --check --minimal
+    /usr/bin/python3 -m lz install --minimal
+    /usr/bin/python3 -m lz install --check --full
+    /usr/bin/python3 -m lz install --full
+
+O modo mínimo instala a CLI na conta e deixa a integração gráfica para a instalação completa. De uma instalação existente, use `lz update --apply` para manter a modalidade registrada. O modo completo registra atalhos e os serviços do GNOME, com verificação prévia de dependências. Execute `lz platform` para ver os recursos detectados. Para usar o desktop circular em uma instalação completa X11, execute `lz enable circular`. Se a unidade `passagem-telas.service` já existir, o Lz usa essa unidade. Em uma nova conta, o Lz instala a unidade do repositório ao ativar o recurso.
+
+Para importar preferências entre máquinas, use `lz export Lz.json`, copie o arquivo, revise com `lz import Lz.json` e aplique com `lz import Lz.json --apply`. Confira os itens de aparência e sessão no [inventário](PHASE2.md).

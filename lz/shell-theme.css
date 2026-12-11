@@ -1,0 +1,35 @@
+/* Lz. Overrides for the installed GNOME Shell theme. */
+#panel {
+    background-color: rgba(8, 18, 24, 0.97);
+    box-shadow: inset 0 -1px 0 rgba(144, 201, 214, 0.27);
+}
+
+#panel .panel-button,
+#panel .panel-button.clock-display {
+    color: #e5f0f2;
+}
+
+#panel .panel-button#panelActivities .workspace-dot,
+#panel:overview .panel-button#panelActivities .workspace-dot {
+    background-color: #8bd9d7;
+}
+
+.popup-menu-content {
+    background-color: #14232b;
+    border-color: rgba(144, 201, 214, 0.25);
+}
+
+.popup-menu-item:hover, .popup-menu-item:selected {
+    background-color: #223d47;
+}
+
+#dashtodockContainer.bottom.shrink #dash .dash-background {
+    border-radius: 18px;
+    border: 1px solid rgba(144, 201, 214, 0.28) !important;
+    margin-bottom: 6px;
+}
+
+#dashtodockContainer.bottom.shrink #dash #dashtodockDashContainer {
+    padding-left: 8px;
+    padding-right: 8px;
+}

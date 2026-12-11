@@ -1,0 +1,14 @@
+[Unit]
+Description=Passagem circular do ponteiro Lz
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+ConditionEnvironment=XDG_SESSION_TYPE=x11
+
+[Service]
+Type=exec
+ExecStart="@LZ@" circular-watch
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=graphical-session.target

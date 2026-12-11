@@ -37,6 +37,9 @@ def change_feature(feature, enabled):
         raise LzError("Recurso desconhecido: circular, clipboard ou desktop.")
     if enabled and feature in {"clipboard", "circular"} and os.environ.get("XDG_SESSION_TYPE") != "x11":
         raise LzError("Este recurso requer uma sessão X11.")
+    if enabled and feature == "circular":
+        from .install import install_circular
+        install_circular()
     unit("enable" if enabled else "disable", FEATURES[feature])
     if feature == "clipboard":
         clipboard.enabled(enabled)
@@ -94,6 +97,22 @@ def parser():
     item.add_argument("--apply", action="store_true", help="Aplicar a versão local")
     item = add("rollback", "Voltar à versão anterior")
     item.add_argument("--yes", action="store_true", help="Confirmar a troca de versão")
+    item = add("install", "Verificar ou instalar o Lz na conta")
+    mode = item.add_mutually_exclusive_group()
+    mode.add_argument("--full", action="store_true", help="Instalar CLI e integração com o GNOME")
+    mode.add_argument("--minimal", action="store_true", help="Instalar somente a CLI")
+    item.add_argument("--check", action="store_true", help="Inspecionar dependências sem instalar")
+    item.add_argument("--yes", action="store_true", help="Confirmar instalação")
+    item = add("uninstall", "Remover a instalação da conta")
+    item.add_argument("--yes", action="store_true", help="Confirmar remoção")
+    add("platform", "Detectar distribuição, desktop e capacidades")
+    item = add("export", "Exportar um perfil portátil")
+    item.add_argument("path", type=Path, metavar="PERFIL.json")
+    item = add("import", "Revisar ou aplicar um perfil portátil")
+    item.add_argument("path", type=Path, metavar="PERFIL.json")
+    item.add_argument("--apply", action="store_true", help="Aplicar depois da prévia")
+    item.add_argument("--yes", action="store_true", help="Confirmar a aplicação")
+    sub.add_parser("circular-watch", description=argparse.SUPPRESS)
     item = add("window", "Mover e organizar janelas")
     item.add_argument("action", choices=("tile", "center", "next", "previous", "above", "pip"))
     item.add_argument("count", nargs="?", type=int, choices=(2, 3, 4), default=2)
@@ -192,14 +211,19 @@ def latest_installation():
 
 
 def update(apply):
-    source = Path(latest_installation()["source"])
+    receipt = latest_installation()
+    source = Path(receipt["source"])
     revision = run("git", "-C", str(source), "rev-parse", "--short", "HEAD").stdout.strip()
     if not apply:
         config_rev = latest_installation().get("revision")
         print(f"Instalada: {config_rev}. Código local: {revision}. Use {CLI_NAME} update --apply para instalar.")
         return
-    result = run(sys.executable, str(source / "scripts/install.py"), timeout=35)
-    print(result.stdout.strip())
+    if receipt.get("mode") == "minimal":
+        from .install import install_minimal
+        install_minimal(source)
+    else:
+        result = run(sys.executable, str(source / "scripts/install.py"), timeout=35)
+        print(result.stdout.strip())
 
 
 def rollback():
@@ -268,6 +292,55 @@ def dispatch(args):
     elif op == "rollback":
         required_confirmation(args.yes, "Voltar à instalação anterior?")
         rollback()
+    elif op == "platform":
+        from .platform_info import probe
+        json_out(probe())
+    elif op == "install":
+        from .install import install, install_minimal
+        from .platform_info import install_check
+        mode = "full" if args.full else "minimal"
+        report = install_check(mode)
+        if args.check:
+            json_out(report)
+            return
+        if report["missing"]:
+            raise LzError("Dependências indisponíveis: " + ", ".join(report["missing"]) + ".",
+                          hint="Execute lz install --check com o modo desejado.")
+        required_confirmation(args.yes, f"Aplicar a instalação {mode}?")
+        checkout = Path(__file__).resolve().parents[1]
+        receipt = read(STATE / "installation.json", {})
+        source = Path(receipt.get("source", checkout)) if not (checkout / "scripts/install.py").is_file() else checkout
+        if args.full:
+            from .migration import migrate_existing
+            with migrate_existing():
+                install(source)
+        else:
+            install_minimal(source)
+    elif op == "uninstall":
+        from .install import uninstall
+        required_confirmation(args.yes, "Remover a instalação do Lz desta conta?")
+        uninstall()
+    elif op == "export":
+        from .portable import create
+        create(args.path)
+        print(args.path)
+    elif op == "import":
+        from .portable import apply, preview
+        if args.yes and not args.apply:
+            raise LzError("--yes requer --apply.", status=2)
+        changes, warnings = preview(args.path)
+        for key, before, after in changes:
+            print(f"{'.'.join(key)}: {json.dumps(before)} → {json.dumps(after)}")
+        for warning in warnings:
+            print(warning)
+        if not changes:
+            print("As preferências correspondem ao perfil.")
+        elif args.apply:
+            required_confirmation(args.yes, "Aplicar as alterações exibidas?")
+            print("Estado anterior salvo em", apply(changes))
+    elif op == "circular-watch":
+        from .circular_x11 import main
+        main()
     elif op == "config":
         if args.action == "show":
             if args.path is not None:
