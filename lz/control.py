@@ -56,6 +56,7 @@ class Control(Gtk.Window):
             ("clipboard", "Clipboard", self.clipboard),
             ("downloads", "Downloads", self.downloads),
             ("doctor", "Diagnóstico", self.doctor),
+            ("intelligence", "Inteligência", self.intelligence),
             ("backup", "Backups", self.backup),
         ):
             holder = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -103,6 +104,20 @@ class Control(Gtk.Window):
 
     def open(self, *args):
         launch([executable(), *args])
+
+    def intelligence(self):
+        from .ai.window import Settings
+        box = section("Lz Intelligence", "Escolha o provedor, o modelo e as opções de privacidade.")
+        try:
+            panel = Settings(self)
+        except LzError as exc:
+            box.pack_start(label(str(exc), "feedback", True), False, False, 0)
+        else:
+            box.pack_start(panel, False, False, 0)
+        row = Gtk.Box()
+        row.pack_start(action("Abrir assistente", lambda: self.open("ai", "gui"), self), False, False, 0)
+        box.pack_start(row, False, False, 0)
+        return box
 
     def config_editor(self):
         if not CONFIG_FILE.exists():

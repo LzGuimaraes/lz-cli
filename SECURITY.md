@@ -7,3 +7,5 @@
 - A organização de Downloads é opcional e ignora colisões. Movimentos só são revertidos quando o arquivo corresponde à identidade registrada.
 - Layouts guardam a classe do aplicativo, o identificador desktop, a geometria e o monitor. Títulos, parâmetros do processo e conteúdo ficam fora do registro.
 - O Lz usa permissões da conta. O Ubuntu 25.04 chegou ao fim do suporte em janeiro de 2026. [Comunicado oficial](https://discourse.ubuntu.com/t/ubuntu-25-04-plucky-puffin-reached-end-of-life-on-15th-january-2026/75079)
+
+- O Lz Intelligence exige ativação e revisão de cada envio. Chaves HTTP ficam no Secret Service. O fallback entre serviços exige autorização para os dois destinos no mesmo envio. [Configuração e privacidade de IA](INTELLIGENCE.md)

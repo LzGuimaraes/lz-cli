@@ -310,7 +310,7 @@ def snapshot(label="manual", root=None):
         if title in {"'Lz'", "'Lz flutuante'"}:
             for name in sorted(PROFILE_KEYS):
                 settings[prefix + name] = run("dconf", "read", prefix + name, check=False).stdout.strip() or None
-    for shortcut in ("launcher", "terminal", "left", "right", "tile2", "tile3", "tile4", "center", "above", "pip"):
+    for shortcut in ("launcher", "terminal", "left", "right", "tile2", "tile3", "tile4", "center", "above", "pip", "intelligence"):
         path = MEDIA_ROOT + f"custom-keybindings/lz-{shortcut}/"
         for name in ("name", "binding", "command"):
             value = run("dconf", "read", path + name, check=False).stdout.strip()

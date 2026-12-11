@@ -10,6 +10,7 @@ O comando **lz** reúne a central de comandos, o painel GTK e os utilitários do
 | **Super + Alt + 2 / 3 / 4** | Layout no monitor do ponteiro |
 | **Super + Alt + C / A / P** | Centralizar, alternar sempre visível ou janela flutuante |
 | **lz gui** | Abrir o Control Center |
+| **Super + Alt + I** ou **lz ai gui** | Abrir o Lz Intelligence |
 
 Os atalhos dependem da disponibilidade na sessão. Para ativar o histórico de textos e imagens, use **Clipboard → Registrar novos itens**. Os perfis, o clipboard, as regiões e as automações podem ser ajustados no painel e em ~/.config/lz/config.json.
 
@@ -35,5 +36,7 @@ Os erros são encaminhados para stderr. A saída de dados continua em stdout, in
 | 1 | Falha ao executar ou operação cancelada |
 | 2 | Comando ou argumento inválido |
 | 130 | Interrupção com Ctrl + C |
+
+O [Lz Intelligence](INTELLIGENCE.md) oferece assistência textual com ativação opcional e prévia antes do envio.
 
 Leia [instalação](INSTALL.md), [arquitetura](ARCHITECTURE.md), [recuperação](RECOVERY.md), [segurança](SECURITY.md) e [estado dos recursos](ROADMAP.md).

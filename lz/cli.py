@@ -71,6 +71,8 @@ def parser():
         item.add_argument("--no-apps", action="store_true", help="Aplicar somente preferências")
     add("launcher", "Abrir a central de comandos")
     add("gui", "Abrir o Lz Control Center")
+    from .ai.cli import register as register_ai
+    register_ai(add("ai", "Assistente Lz Intelligence"))
     item = add("terminal", "Alternar o terminal flutuante")
     styling = item.add_mutually_exclusive_group()
     styling.add_argument("--style", action="store_true", help="Aplicar a aparência azul do Terminal")
@@ -292,6 +294,9 @@ def dispatch(args):
     elif op == "rollback":
         required_confirmation(args.yes, "Voltar à instalação anterior?")
         rollback()
+    elif op == "ai":
+        from .ai.cli import dispatch as dispatch_ai
+        dispatch_ai(args)
     elif op == "platform":
         from .platform_info import probe
         json_out(probe())

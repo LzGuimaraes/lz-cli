@@ -6,7 +6,7 @@
 - clipboard.py registra eventos da seleção X11 em SQLite, com retenção, limite e filtros.
 - system.py reúne diagnóstico local, perfis, operações de Downloads e áudio via PipeWire.
 - daemon.py é o serviço de cantos, agenda noturna e rotinas com ativação explícita. Um segundo serviço gerencia o clipboard.
-- extensions/lz@local fornece um menu opcional para GNOME 48. O desktop circular usa o serviço preexistente passagem-telas.service.
+- extensions/lz@local fornece um menu opcional para GNOME 48. O desktop circular usa passagem-telas.service, com implementação X11 incluída e ativação opcional.
 - scripts contém instaladores por conta e desinstalação. tests verifica as partes determinísticas.
 
 | Caminho | Conteúdo |
@@ -17,6 +17,6 @@
 
 O instalador aponta o executável para uma versão em releases. O rollback alterna esse ponteiro e reinicia os serviços ativos. O projeto opera com permissões da conta.
 
-## Integrações futuras
+## Integrações
 
-A tradução tem contrato por argumentos e entrada/saída padrão em provider.translation. providers.py define as capacidades futuras de diagnóstico, logs, terminal, código, comandos e busca e exige confirmação em cada chamada. Nenhum provedor é configurado por padrão. Uma resposta de IA jamais dispara a execução de comandos.
+A tradução tem contrato por argumentos e entrada/saída padrão em provider.translation. O contrato legado em providers.py continua disponível. O pacote ai usa as mesmas fronteiras de consentimento com adaptadores de texto para cinco provedores, configuração separada, credenciais no Secret Service e uma janela GTK com revisão e cancelamento. Respostas permanecem texto.

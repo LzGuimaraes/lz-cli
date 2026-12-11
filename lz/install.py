@@ -29,6 +29,7 @@ SERVICE_NAMES = ("lz-desktop.service", "lz-clipboard.service")
 CIRCULAR_SERVICE = "passagem-telas.service"
 BINDINGS = (
     ("launcher", "Central de comandos Lz", "<Alt>space", "launcher"),
+    ("intelligence", "Lz Intelligence", "<Super><Alt>i", "ai gui"),
     ("terminal", "Terminal flutuante Lz", "F12", "terminal"),
     ("left", "Mover janela para o monitor anterior", "<Super><Alt>h", "window previous"),
     ("right", "Mover janela para o próximo monitor", "<Super><Alt>l", "window next"),
