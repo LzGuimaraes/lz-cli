@@ -111,6 +111,11 @@ def parser():
     item = add("uninstall", "Remover a instalação da conta")
     item.add_argument("--yes", action="store_true", help="Confirmar remoção")
     add("platform", "Detectar distribuição, desktop e capacidades")
+    from . import dev_center, smartsearch, versions
+    smartsearch.register(add("search", "Pesquisar nomes, conteúdo e metadados locais"))
+    versions.register(add("versions", "Guardar e recuperar versões de arquivos"))
+    dev_center.register(add("dev-center", "Consultar projetos e ferramentas de desenvolvimento"))
+    add("notes", "Abrir notas rápidas")
     item = add("export", "Exportar um perfil portátil")
     item.add_argument("path", type=Path, metavar="PERFIL.json")
     item = add("import", "Revisar ou aplicar um perfil portátil")
@@ -310,6 +315,23 @@ def dispatch(args):
     elif op == "platform":
         from .platform_info import probe
         json_out(probe())
+    elif op == "search":
+        from .smartsearch import execute
+        json_out(execute(args))
+    elif op == "versions":
+        from .ai.service import safe_text
+        from .versions import execute
+        result = execute(args)
+        if isinstance(result, str):
+            print(safe_text(result))
+        else:
+            json_out(result)
+    elif op == "dev-center":
+        from .dev_center import dispatch as dev_dispatch
+        dev_dispatch(args)
+    elif op == "notes":
+        from .productivity_ui import show_notes
+        show_notes()
     elif op == "install":
         from .install import install, install_minimal
         from .platform_info import install_check

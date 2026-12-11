@@ -145,6 +145,8 @@ class Control(Gtk.Window):
         box.pack_start(buttons(self, [
             ("Recortar tela", lambda: self.open("capture")),
             ("Temporizador", lambda: self.open("timer")),
+            ("Notas rápidas", lambda: self.open("notes")),
+            ("Dev Center", lambda: self.open("dev-center", "gui")),
             ("Configurações do Lz", self.config_editor),
             ("Monitores do GNOME", lambda: launch(["gnome-control-center", "display"])),
         ], 2), False, False, 0)

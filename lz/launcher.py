@@ -78,6 +78,8 @@ class Launcher(Gtk.Window):
                    lambda: self.entry.set_text("app: "), True),
             Result("Arquivos e pastas", "Pesquisar Documentos, Downloads e projetos", "folder-symbolic",
                    lambda: self.entry.set_text("arquivo: "), True),
+            Result("Conteúdo de arquivos", "Pesquisar texto em pastas de trabalho", "system-search-symbolic",
+                   lambda: self.entry.set_text("conteúdo: "), True),
             Result("Calculadora", "Use = seguido de uma expressão", "accessories-calculator-symbolic",
                    lambda: self.entry.set_text("= "), True),
             Result("Área de transferência", "Abrir o histórico local", "edit-paste-symbolic",
@@ -190,9 +192,13 @@ class Launcher(Gtk.Window):
         self.render(results)
         if mode in {"processo", "processos"}:
             self.lookup_processes(term, serial)
-        if mode in {"", "arquivo", "pasta"} and len(term) >= 2:
+        if mode in {"", "arquivo", "pasta", "conteudo"} and len(term) >= 2:
             def lookup():
-                paths = search.files(term, limit=14)
+                if mode == "conteudo":
+                    from .smartsearch import scan
+                    paths = [Path(item["path"]) for item in scan(term, content=True, limit=14, seconds=.5)["results"]]
+                else:
+                    paths = search.files(term, limit=14)
                 found = [Result(path.name, str(path.parent), "folder-symbolic" if path.is_dir()
                                 else "text-x-generic-symbolic", lambda path=path: launch(["xdg-open", str(path)]))
                          for path in paths]

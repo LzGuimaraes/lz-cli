@@ -19,7 +19,8 @@ BORDER = "82;112;139"
 CATEGORIES = (
     ("SISTEMA", ("status", "doctor", "monitor", "platform")),
     ("PERFIS", ("dev", "study", "gaming", "night")),
-    ("PRODUTIVIDADE", ("launcher", "gui", "terminal", "capture", "timer", "clipboard", "ai")),
+    ("PRODUTIVIDADE", ("launcher", "gui", "terminal", "capture", "timer", "clipboard", "ai",
+                       "search", "versions", "notes", "dev-center")),
     ("MANUTENÇÃO", ("backup", "restore", "export", "import", "clean", "enable", "disable", "install",
                    "uninstall", "update", "rollback", "config")),
     ("JANELAS E SESSÃO", ("window", "session")),

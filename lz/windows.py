@@ -28,6 +28,19 @@ def geometry_for(region, area):
             round((y + height) * sh) - round(y * sh) - 2 * gap)
 
 
+def restored_geometry(geometry, previous, area):
+    x, y, width, height = geometry
+    old_x, old_y, old_width, old_height = previous
+    left, top, sw, sh = area
+    if old_width > 0 and old_height > 0:
+        x = left + round((x - old_x) * sw / old_width)
+        y = top + round((y - old_y) * sh / old_height)
+        width = round(width * sw / old_width)
+        height = round(height * sh / old_height)
+    width, height = min(max(40, width), sw), min(max(40, height), sh)
+    return max(left, min(x, left + sw - width)), max(top, min(y, top + sh - height)), width, height
+
+
 class Desktop:
     def __init__(self):
         if not x11():
@@ -209,6 +222,7 @@ class Desktop:
             workspace = window.get_workspace()
             profiles.append({"app": app, "class": key, "geometry": [x, y, width, height],
                              "monitor": list(self.area(monitor)), "maximized": window.is_maximized(),
+                             "monitor_model": monitor.get_model() if monitor else None,
                              "minimized": window.is_minimized(), "fullscreen": window.is_fullscreen(),
                              "workspace": workspace.get_number() if workspace else None})
         write(path, profiles)
@@ -224,7 +238,7 @@ class Desktop:
         pending = []
         for entry in entries:
             expected = {"app", "class", "geometry", "monitor", "maximized"}
-            optional = {"minimized", "fullscreen", "workspace"}
+            optional = {"minimized", "fullscreen", "workspace", "monitor_model"}
             if not isinstance(entry, dict) or not expected <= entry.keys() <= expected | optional or not all(
                 isinstance(entry[key], list) and len(entry[key]) == 4
                 and all(isinstance(value, int) and abs(value) < 100000 for value in entry[key])
@@ -247,16 +261,22 @@ class Desktop:
                         app.launch([], None)
                         launched.add(entry["app"])
                     continue
-                area = next((self.area(item) for item in self.monitors()
-                             if list(self.area(item)) == entry["monitor"]), self.area())
-                x, y, width, height = entry["geometry"]
-                left, top, sw, sh = area
-                width, height = min(width, sw), min(height, sh)
+                monitors = [(item.get_model(), self.area(item)) for item in self.monitors()]
+                original = tuple(entry["monitor"])
+                model = entry.get("monitor_model")
+                same_model = [area for name, area in monitors if model and name == model]
+                areas = [area for _, area in monitors]
+                if original in areas:
+                    area = original
+                elif len(same_model) == 1:
+                    area = same_model[0]
+                else:
+                    area = min(areas, key=lambda bounds: (bounds[0] - original[0]) ** 2 +
+                               (bounds[1] - original[1]) ** 2, default=self.area())
                 workspace_id = entry.get("workspace")
                 if isinstance(workspace_id, int) and 0 <= workspace_id < self.screen.get_workspace_count():
                     window.move_to_workspace(self.screen.get_workspace(workspace_id))
-                self.set_geometry(window, (max(left, min(x, left + sw - width)),
-                                           max(top, min(y, top + sh - height)), width, height))
+                self.set_geometry(window, restored_geometry(entry["geometry"], original, area))
                 if entry["maximized"]:
                     window.maximize()
                 if entry.get("fullscreen"):
