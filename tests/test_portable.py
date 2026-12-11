@@ -84,3 +84,45 @@ assert not install.INSTALLATION.exists()
             result = subprocess.run([sys.executable, "-c", code], env=env,
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_failed_full_install_restores_account_files(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
+                   "XDG_STATE_HOME": str(home / "state"), "XDG_DATA_HOME": str(home / "data")}
+            code = """
+from contextlib import nullcontext
+from unittest.mock import patch
+from pathlib import Path
+from lz import install
+from lz.core import LzError
+
+def systemctl(*args, **kw):
+    if "enable" in args:
+        raise LzError("falha de teste do systemd")
+
+def shortcuts(receipt):
+    receipt["shortcuts"], receipt["skipped"] = {}, []
+
+with patch.object(install, "system_revision", return_value="aaaa"), \\
+     patch("lz.platform_info.install_check", return_value={"missing": []}), \\
+     patch.object(install, "snapshot", return_value=Path("snapshot")), \\
+     patch.object(install, "run", systemctl), \\
+     patch.object(install, "recover_shortcuts", nullcontext), \\
+     patch.object(install, "shortcuts", shortcuts):
+    try:
+        install.install(Path.cwd())
+    except LzError as error:
+        assert "falha de teste" in str(error)
+    else:
+        raise AssertionError("A falha devia interromper a instalação")
+assert not install.BIN.exists()
+assert not (install.APPLICATIONS / "lz-control.desktop").exists()
+assert not any(install.UNITS.glob("*.service"))
+assert not (install.APP / "current").is_symlink()
+assert not install.INSTALLATION.exists()
+assert not install.CONFIG_FILE.exists()
+"""
+            result = subprocess.run([sys.executable, "-c", code], env=env,
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)

@@ -8,6 +8,7 @@ import time
 from contextlib import contextmanager
 from xml.etree import ElementTree
 
+from .backends import x11
 from .core import LzError, STATE, config, private_dir, save_config
 
 
@@ -232,8 +233,7 @@ def copy_item(identity):
 
 
 def watch(selection=None):
-    import os
-    if os.environ.get("XDG_SESSION_TYPE") != "x11":
+    if not x11():
         raise LzError("A leitura global do clipboard requer X11 nesta versão.")
     clipboard = clipboard_object(selection)
     from gi.repository import GLib

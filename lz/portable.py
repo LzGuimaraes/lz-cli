@@ -5,6 +5,7 @@ import math
 import os
 from copy import deepcopy
 
+from .backends import x11
 from .core import DEFAULT, LzError, config, export_json, save_config, snapshot
 
 MAX_BYTES = 64 * 1024
@@ -97,7 +98,7 @@ def diff(current, incoming, prefix=()):
 def preview(path):
     changes = list(diff(config(), load(path)))
     warnings = []
-    if os.environ.get("XDG_SESSION_TYPE") != "x11" and any(
+    if not x11() and any(
         key[0] in {"window_regions", "windows"} or key == ("features", "windows")
         for key, _, _ in changes
     ):

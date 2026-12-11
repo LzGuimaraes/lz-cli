@@ -9,6 +9,7 @@ import traceback
 from pathlib import Path
 
 from . import CLI_NAME, __version__, clipboard, system
+from .backends import session, x11
 from .core import (LzError, DEFAULT, HOME, STATE, backups, config, export_json, import_config, read,
                    require_feature, restore, run, save_config, snapshot, unit)
 from .help_view import ArgumentParser
@@ -35,7 +36,7 @@ def change_feature(feature, enabled):
         return
     if feature not in FEATURES:
         raise LzError("Recurso desconhecido: circular, clipboard ou desktop.")
-    if enabled and feature in {"clipboard", "circular"} and os.environ.get("XDG_SESSION_TYPE") != "x11":
+    if enabled and feature in {"clipboard", "circular"} and not x11():
         raise LzError("Este recurso requer uma sessão X11.")
     if enabled and feature == "circular":
         from .install import install_circular
@@ -103,6 +104,8 @@ def parser():
     mode = item.add_mutually_exclusive_group()
     mode.add_argument("--full", action="store_true", help="Instalar CLI e integração com o GNOME")
     mode.add_argument("--minimal", action="store_true", help="Instalar somente a CLI")
+    mode.add_argument("--graphical", action="store_true", help="Instalar CLI e painel sem serviços de sessão")
+    mode.add_argument("--gui", action="store_true", help="Abrir o instalador gráfico")
     item.add_argument("--check", action="store_true", help="Inspecionar dependências sem instalar")
     item.add_argument("--yes", action="store_true", help="Confirmar instalação")
     item = add("uninstall", "Remover a instalação da conta")
@@ -174,7 +177,7 @@ def tool_status(as_json):
         result = system.optional("systemctl", "--user", "show", "--property=ActiveState", "--value", name)
         units[key] = result or "indisponível"
     units.update({name: "active" if enabled else "disabled" for name, enabled in features.items()})
-    data.update({"version": __version__, "session": os.environ.get("XDG_SESSION_TYPE", "indisponível"),
+    data.update({"version": __version__, "session": session(),
                  "features": units, "profile": read(system.PROFILE_STATE, {}).get("name")})
     if as_json:
         json_out(data)
@@ -186,7 +189,7 @@ def tool_status(as_json):
 
 
 def monitor_status(as_json):
-    if os.environ.get("XDG_SESSION_TYPE") == "x11":
+    if x11():
         lines = run("xrandr", "--listactivemonitors").stdout.strip()
         if as_json:
             json_out({"backend": "x11", "monitors": lines.splitlines()[1:]})
@@ -202,7 +205,7 @@ def monitor_status(as_json):
         geom = monitor.get_geometry()
         screens.append({"model": monitor.get_model(), "width": geom.width, "height": geom.height,
                         "x": geom.x, "y": geom.y, "scale": monitor.get_scale_factor()})
-    json_out({"backend": os.environ.get("XDG_SESSION_TYPE"), "monitors": screens})
+    json_out({"backend": session(), "monitors": screens})
 
 
 def latest_installation():
@@ -215,14 +218,15 @@ def latest_installation():
 def update(apply):
     receipt = latest_installation()
     source = Path(receipt["source"])
-    revision = run("git", "-C", str(source), "rev-parse", "--short", "HEAD").stdout.strip()
+    from .install import system_revision
+    revision = system_revision(source)
     if not apply:
         config_rev = latest_installation().get("revision")
         print(f"Instalada: {config_rev}. Código local: {revision}. Use {CLI_NAME} update --apply para instalar.")
         return
-    if receipt.get("mode") == "minimal":
+    if receipt.get("mode") in {"minimal", "graphical"}:
         from .install import install_minimal
-        install_minimal(source)
+        install_minimal(source, mode=receipt["mode"])
     else:
         result = run(sys.executable, str(source / "scripts/install.py"), timeout=35)
         print(result.stdout.strip())
@@ -234,6 +238,12 @@ def rollback():
         raise LzError(f"Ainda não existe uma versão anterior do aplicativo. Use {CLI_NAME} backup --list para snapshots.")
     from .install import switch_release
     switch_release(receipt)
+
+
+def installation_source():
+    checkout = Path(__file__).resolve().parents[1]
+    receipt = read(STATE / "installation.json", {})
+    return Path(receipt.get("source", checkout)) if not (checkout / "scripts/install.py").is_file() else checkout
 
 
 def dispatch(args):
@@ -262,7 +272,7 @@ def dispatch(args):
             print("Preferências restauradas.")
         else:
             messages = system.activate_profile(profile, not args.no_apps)
-            if op in {"dev", "study"} and not args.no_apps and os.environ.get("XDG_SESSION_TYPE") == "x11":
+            if op in {"dev", "study"} and not args.no_apps and x11():
                 from .windows import Desktop
                 import time
                 time.sleep(1.5)
@@ -303,7 +313,11 @@ def dispatch(args):
     elif op == "install":
         from .install import install, install_minimal
         from .platform_info import install_check
-        mode = "full" if args.full else "minimal"
+        if args.gui:
+            from .installer_ui import show
+            show(installation_source())
+            return
+        mode = "full" if args.full else "graphical" if args.graphical else "minimal"
         report = install_check(mode)
         if args.check:
             json_out(report)
@@ -312,15 +326,13 @@ def dispatch(args):
             raise LzError("Dependências indisponíveis: " + ", ".join(report["missing"]) + ".",
                           hint="Execute lz install --check com o modo desejado.")
         required_confirmation(args.yes, f"Aplicar a instalação {mode}?")
-        checkout = Path(__file__).resolve().parents[1]
-        receipt = read(STATE / "installation.json", {})
-        source = Path(receipt.get("source", checkout)) if not (checkout / "scripts/install.py").is_file() else checkout
+        source = installation_source()
         if args.full:
             from .migration import migrate_existing
             with migrate_existing():
                 install(source)
         else:
-            install_minimal(source)
+            install_minimal(source, mode=mode)
     elif op == "uninstall":
         from .install import uninstall
         required_confirmation(args.yes, "Remover a instalação do Lz desta conta?")

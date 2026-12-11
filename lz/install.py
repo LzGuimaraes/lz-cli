@@ -1,6 +1,7 @@
 """Instalação e remoção por conta com versões lado a lado."""
 
 import os
+from contextlib import contextmanager
 from fcntl import LOCK_EX, flock
 from functools import wraps
 from importlib.resources import files
@@ -12,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import CLI_NAME
+from .backends import x11
 from .core import (CONFIG, CONFIG_FILE, DATA, HOME, STATE, LzError, audit, config,
                    private_dir, read, run, save_config, snapshot, unit, write)
 
@@ -27,6 +29,7 @@ CUSTOM = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 CUSTOM_ROOT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
 SERVICE_NAMES = ("lz-desktop.service", "lz-clipboard.service")
 CIRCULAR_SERVICE = "passagem-telas.service"
+GRAPHICAL_MODES = {"graphical", "full"}
 BINDINGS = (
     ("launcher", "Central de comandos Lz", "<Alt>space", "launcher"),
     ("intelligence", "Lz Intelligence", "<Super><Alt>i", "ai gui"),
@@ -68,7 +71,7 @@ StartupNotify=true
 def owned_write(path, content, old=None, mode=0o644):
     if path.is_symlink():
         raise LzError(f"Destino simbólico: {path}.")
-    if path.exists() and path.read_text() not in {content, old}:
+    if path.exists() and (not path.is_file() or path.read_text() not in {content, old}):
         raise LzError(f"Arquivo existente fora do Lz: {path}.")
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or path.read_text() != content:
@@ -101,7 +104,7 @@ def install_circular():
         return
     if not BIN.is_file():
         raise LzError("Instale o Lz na conta antes de ativar o desktop circular.")
-    if read(INSTALLATION, {}).get("mode") == "minimal":
+    if read(INSTALLATION, {}).get("mode") in {"minimal", "graphical"}:
         raise LzError("O serviço circular requer a instalação completa.")
     content = files("lz").joinpath(CIRCULAR_SERVICE).read_text().replace("@LZ@", str(BIN))
     owned_write(target, content)
@@ -156,6 +159,8 @@ def shortcuts(receipt):
     installed = dict(managed)
     skipped = []
     for key, name, bind, command in BINDINGS:
+        if not x11() and key not in {"launcher", "intelligence"}:
+            continue
         path = f"{CUSTOM_ROOT}lz-{key}/"
         if path in paths and path not in managed:
             skipped.append(bind)
@@ -280,20 +285,20 @@ def switch_release(receipt):
     if receipt != read(INSTALLATION, {}):
         raise LzError("A instalação mudou. Consulte o estado antes de tentar novamente.")
     previous = receipt["previous"]
-    if receipt.get("mode") != "minimal":
+    if receipt.get("mode", "full") == "full":
         snapshot("antes de reverter versão")
     link_release(previous["release"])
     switched = {**receipt, **previous, "command": CLI_NAME,
                 "previous": release_record(receipt)}
     try:
         write(INSTALLATION, switched)
-        if receipt.get("mode") != "minimal":
+        if receipt.get("mode", "full") == "full":
             for name in SERVICE_NAMES:
                 unit("try-restart", name)
     except (LzError, OSError):
         link_release(receipt["release"])
         write(INSTALLATION, receipt)
-        if receipt.get("mode") != "minimal":
+        if receipt.get("mode", "full") == "full":
             for name in SERVICE_NAMES:
                 run("systemctl", "--user", "try-restart", name, check=False)
         raise
@@ -345,105 +350,192 @@ def same_release(source, old):
     return contents(previous) == contents(source / "lz")
 
 
+@contextmanager
+def recovery(paths):
+    before = {}
+    for path in paths:
+        if path.is_symlink():
+            if path != APP / "current":
+                raise LzError(f"Destino simbólico: {path}.")
+            before[path] = (path.readlink(), None)
+        elif path.exists():
+            if path == APP / "current" or not path.is_file():
+                raise LzError(f"Destino ocupado: {path}.")
+            before[path] = (path.read_text(), path.stat().st_mode & 0o777)
+        else:
+            before[path] = (None, None)
+    try:
+        yield
+    except BaseException:
+        for path, (value, mode) in reversed(list(before.items())):
+            if value is None:
+                path.unlink(missing_ok=True)
+            elif mode is None:
+                with TemporaryDirectory(dir=path.parent) as temp:
+                    pointer = Path(temp) / path.name
+                    pointer.symlink_to(value)
+                    pointer.replace(path)
+            else:
+                expected = path.read_text() if path.is_file() else None
+                owned_write(path, value, expected, mode)
+        raise
+
+
+@contextmanager
+def recover_shortcuts():
+    from gi.repository import Gio
+    entries = [(Gio.Settings.new(WM), "activate-window-menu"),
+               (Gio.Settings.new(MEDIA), "custom-keybindings")]
+    for binding, *_ in BINDINGS:
+        handle = Gio.Settings.new_with_path(CUSTOM, f"{CUSTOM_ROOT}lz-{binding}/")
+        entries.extend((handle, key) for key in ("name", "command", "binding"))
+    previous = [(settings, key, settings.get_user_value(key)) for settings, key in entries]
+    try:
+        yield
+    except BaseException:
+        for settings, key, value in reversed(previous):
+            if value is None:
+                settings.reset(key)
+            else:
+                settings.set_value(key, value)
+        Gio.Settings.sync()
+        raise
+
+
 @serialized
-def install_minimal(source, relocate_from=None):
+def install_minimal(source, relocate_from=None, *, mode="minimal", progress=print):
     if os.geteuid() == 0:
         raise LzError("Instale com a conta que vai usar o Lz.")
     source = source.resolve()
     old = read(INSTALLATION, {})
     validate_source(source, old, relocate_from)
-    if old and old.get("mode") != "minimal":
+    if old and old.get("mode", "full") == "full":
         raise LzError("Esta conta já tem uma instalação completa.", hint="Use lz update para atualizá-la.")
     revision = system_revision(source)
     previous = release_record(old) if old else None
-    created_wrapper = not BIN.exists()
-    if old and old.get("revision") == revision and same_release(source, old):
-        owned_write(BIN, WRAPPER, mode=0o755)
-        link_release(old["release"])
-        if old["source"] != str(source):
-            write(INSTALLATION, {**old, "source": str(source)})
-        print("Lz CLI já está instalado.")
-        return
-    candidate = stage_release(source, revision)
+    unchanged = old and old.get("revision") == revision and same_release(source, old)
+    entry = APPLICATIONS / "lz-control.desktop"
+    entry_content = APP_ENTRY.format(binary=BIN)
+    candidate = None
+    progress("Preparando os arquivos da aplicação…")
+    paths = (BIN, APP / "current", INSTALLATION)
+    if mode == "graphical" or old.get("mode") == "graphical":
+        paths = (*paths, entry)
     try:
-        owned_write(BIN, WRAPPER, mode=0o755)
-        link_release(candidate)
-        write(INSTALLATION, {"source": str(source), "revision": revision, "release": candidate,
-                             "mode": "minimal", "command": CLI_NAME, "previous": previous})
-    except (LzError, OSError):
-        if previous:
-            link_release(previous["release"])
-        elif (APP / "current").is_symlink() and (APP / "current").readlink().name == candidate:
-            (APP / "current").unlink()
-        if created_wrapper:
-            remove_owned(BIN, WRAPPER)
-        shutil.rmtree(APP / "releases" / candidate)
+        with recovery(paths):
+            owned_write(BIN, WRAPPER, mode=0o755)
+            if mode == "graphical":
+                owned_write(entry, entry_content)
+            elif old.get("mode") == "graphical":
+                remove_owned(entry, entry_content)
+            if unchanged:
+                release = old["release"]
+                previous = old["previous"]
+            else:
+                candidate = release = stage_release(source, revision)
+            link_release(release)
+            write(INSTALLATION, {"source": str(source), "revision": revision, "release": release,
+                                 "mode": mode, "command": CLI_NAME, "previous": previous})
+    except BaseException:
+        if candidate:
+            shutil.rmtree(APP / "releases" / candidate)
         raise
-    print("Lz CLI instalado na conta.")
+    progress("Lz instalado na conta.")
 
 
 @serialized
-def install(source, relocate_from=None):
+def install(source, relocate_from=None, *, progress=print):
     if os.geteuid() == 0:
         raise LzError("Instale com a conta da sessão gráfica.")
     source = source.resolve()
     old = read(INSTALLATION, {})
     rev = system_revision(source)
     validate_source(source, old, relocate_from)
+    from .platform_info import install_check
+    missing = install_check("full")["missing"]
+    if missing:
+        raise LzError("Dependências indisponíveis: " + ", ".join(missing) + ".")
+    if (old and old.get("mode", "full") == "full" and old.get("revision") == rev
+            and old["source"] == str(source) and same_release(source, old)):
+        progress("A versão completa já está instalada.")
+        return
+    progress("Registrando o snapshot de recuperação…")
     prior_config = snapshot("antes de instalar ou atualizar")
+    progress("Preparando a versão da aplicação…")
     candidate = stage_release(source, rev)
-    owned_write(BIN, WRAPPER, mode=0o755)
-    owned_write(APPLICATIONS / "lz-control.desktop", APP_ENTRY.format(binary=BIN))
-    for name in SERVICE_NAMES:
-        content = (source / "services" / name).read_text().replace("@LZ@", str(BIN))
-        existing = old.get("unit_files", {}).get(name)
-        owned_write(UNITS / name, content, existing)
-    receipt = {
-        **old, "source": str(source), "revision": rev, "release": candidate, "command": CLI_NAME, "mode": "full",
-        "snapshot": prior_config.name,
-        "previous": release_record(old) if "release" in old else None,
-        "unit_files": {name: (UNITS / name).read_text() for name in SERVICE_NAMES},
-    }
-    if not CONFIG_FILE.exists():
-        save_config(config())
-    link_release(candidate)
+    entry = APPLICATIONS / "lz-control.desktop"
+    fresh_desktop = not old or old.get("mode", "full") != "full"
+    starting_service = False
     try:
-        shortcuts(receipt)
-        write(INSTALLATION, receipt)
-        for feature, enabled in config()["features"].items():
-            if not enabled:
-                set_shortcuts_enabled(feature, False)
-        run("systemctl", "--user", "daemon-reload")
-        run("systemctl", "--user", "enable", "--now", "lz-desktop.service")
-        if old:
-            unit("try-restart", "lz-desktop.service")
-            unit("try-restart", "lz-clipboard.service")
-    except LzError:
-        write(INSTALLATION, receipt)
-        if old.get("release"):
-            link_release(old["release"])
+        with recovery((BIN, entry, CONFIG_FILE, APP / "current", INSTALLATION,
+                       *(UNITS / name for name in SERVICE_NAMES))), recover_shortcuts():
+            owned_write(BIN, WRAPPER, mode=0o755)
+            owned_write(entry, APP_ENTRY.format(binary=BIN))
+            unit_files = {}
+            for name in SERVICE_NAMES:
+                content = (source / "services" / name).read_text().replace("@LZ@", str(BIN))
+                owned_write(UNITS / name, content, old.get("unit_files", {}).get(name))
+                unit_files[name] = content
+            receipt = {
+                **old, "source": str(source), "revision": rev, "release": candidate, "command": CLI_NAME,
+                "mode": "full", "snapshot": prior_config.name,
+                "previous": release_record(old) if "release" in old else None, "unit_files": unit_files,
+            }
+            if not CONFIG_FILE.exists():
+                save_config(config())
+            link_release(candidate)
+            progress("Registrando os atalhos disponíveis no GNOME…")
+            shortcuts(receipt)
+            write(INSTALLATION, receipt)
+            for feature, enabled in config()["features"].items():
+                if not enabled:
+                    set_shortcuts_enabled(feature, False)
+            progress("Aplicando os serviços de usuário…")
+            run("systemctl", "--user", "daemon-reload")
+            if fresh_desktop:
+                starting_service = True
+                run("systemctl", "--user", "enable", "--now", "lz-desktop.service")
+            else:
+                for name in SERVICE_NAMES:
+                    unit("try-restart", name)
+    except BaseException:
+        if starting_service:
+            run("systemctl", "--user", "disable", "--now", "lz-desktop.service", check=False)
+        run("systemctl", "--user", "daemon-reload", check=False)
+        if not fresh_desktop:
+            for name in SERVICE_NAMES:
+                run("systemctl", "--user", "try-restart", name, check=False)
+        shutil.rmtree(APP / "releases" / candidate)
         raise
-    write(INSTALLATION, receipt)
     audit("Lz instalado", revision=rev)
-    print("Lz instalado na conta da sessão gráfica.")
-    print("Atalhos:", ", ".join(receipt["shortcuts"].values()))
+    progress("Lz instalado na conta da sessão gráfica.")
+    progress("Atalhos disponíveis · " + ", ".join(receipt["shortcuts"].values()))
     if receipt["skipped"]:
-        print("Atalhos já ocupados:", ", ".join(receipt["skipped"]))
+        progress("Atalhos já ocupados · " + ", ".join(receipt["skipped"]))
 
 
 def system_revision(source):
+    if (source / ".lz-release").is_file() and not (source / ".git").exists():
+        revision = (source / ".lz-release").read_text().strip()
+        if re.fullmatch(r"[a-f0-9]{7,40}", revision):
+            return revision
+        raise LzError("A revisão do instalador distribuído é inválida.")
     return run("git", "-C", str(source), "rev-parse", "--short", "HEAD").stdout.strip()
 
 
 @serialized
-def uninstall():
+def uninstall(*, progress=print):
     receipt = read(INSTALLATION, {})
     if not receipt:
         raise LzError("Não foi encontrada uma instalação do aplicativo Lz.")
-    if receipt.get("mode") == "minimal":
+    if receipt.get("mode") in {"minimal", "graphical"}:
+        progress("Removendo os pontos de entrada da instalação…")
         remove_owned(BIN, WRAPPER)
+        if receipt.get("mode") == "graphical":
+            remove_owned(APPLICATIONS / "lz-control.desktop", APP_ENTRY.format(binary=BIN))
         INSTALLATION.unlink()
         return
+    progress("Registrando o snapshot de recuperação…")
     snapshot("antes de desinstalar")
     from .system import profile_off
     pending = profile_off()

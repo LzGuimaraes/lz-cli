@@ -23,11 +23,11 @@ def combo(entries):
     return widget
 
 
-def field(title, widget):
+def field(title, widget, mnemonic=None):
     box = vertical(4)
     caption = Gtk.Label.new_with_mnemonic(title)
     caption.set_xalign(0)
-    caption.set_mnemonic_widget(widget)
+    caption.set_mnemonic_widget(mnemonic or widget)
     box.pack_start(caption, False, False, 0)
     box.pack_start(widget, False, False, 0)
     return box
@@ -159,6 +159,7 @@ class Assistant(Gtk.Window):
     def __init__(self):
         super().__init__(title="Lz Intelligence", default_width=640, default_height=610)
         self.get_style_context().add_class("lz")
+        self.get_style_context().add_class("lz-tool")
         self.prefs = service.settings()
         self.rows = service.history() if self.prefs["history"] else []
         self.cancel = None
@@ -177,17 +178,19 @@ class Assistant(Gtk.Window):
         filters.pack_start(field("_Provedor", self.provider), True, True, 0)
         filters.pack_start(field("_Ação", self.task), True, True, 0)
         content.pack_start(filters, False, False, 0)
-        self.transcript_scroll, self.transcript = textview()
+        self.transcript_scroll, _ = textview()
+        self.transcript = self.transcript_scroll.get_child()
         self.transcript.set_monospace(False)
         self.transcript.get_accessible().set_name("Conversa")
         content.pack_start(self.transcript_scroll, True, True, 0)
         self.transcript_scroll.get_style_context().add_class("intelligence-text")
-        input_scroll, self.editor = textview(editable=True)
+        input_scroll, _ = textview(editable=True)
+        self.editor = input_scroll.get_child()
         input_scroll.set_min_content_height(94)
         self.editor.set_monospace(False)
         self.editor.set_accepts_tab(False)
         self.editor.get_accessible().set_name("Mensagem")
-        content.pack_start(field("_Mensagem", input_scroll), False, False, 0)
+        content.pack_start(field("_Mensagem", input_scroll, self.editor), False, False, 0)
         input_scroll.get_style_context().add_class("intelligence-text")
         self.editor.connect("key-press-event", self.key_press)
         self.info = label("", "feedback", True)
@@ -211,7 +214,7 @@ class Assistant(Gtk.Window):
         self.transcript.get_buffer().set_text("\n\n".join(
             ("Você" if row["role"] == "user" else "Lz Intelligence") + "\n" + service.safe_text(row["content"])
             for row in self.rows
-        ))
+        ) or "As respostas aparecem aqui.")
 
     def refresh(self):
         provider = self.provider.get_active_id()
@@ -221,6 +224,7 @@ class Assistant(Gtk.Window):
         self.cancel_button.set_sensitive(self.cancel is not None)
         self.clear_button.set_sensitive(self.cancel is None)
         self.selection_button.set_sensitive(self.cancel is None)
+        self.editor.set_editable(self.cancel is None)
         if not self.prefs["enabled"]:
             self.info.set_text("Assistente desativado. Ative em Configurações.")
         elif not allowed:
@@ -274,6 +278,7 @@ class Assistant(Gtk.Window):
         provider, task = self.provider.get_active_id(), self.task.get_active_id()
         text = buffer_text(self.editor.get_buffer())
         model = self.prefs["models"].get(provider, "")
+        prior = tuple(self.rows[-20:]) if task == "chat" else ()
         paid = provider == "openrouter" and bool(model) and not model.endswith(":free")
         self.send_button.set_sensitive(False)
         self.info.set_text("Preparando prévia…")
@@ -282,7 +287,7 @@ class Assistant(Gtk.Window):
             try:
                 content = augment(task, text)
                 return service.prepare(task, content, provider=provider, model=model,
-                                       prior=tuple(self.rows[-20:]) if task == "chat" else (), allow_paid=paid)
+                                       prior=prior, allow_paid=paid)
             except (LzError, OSError) as exc:
                 return exc
 
@@ -316,7 +321,9 @@ class Assistant(Gtk.Window):
         inbox = SimpleQueue()
         buffer = self.transcript.get_buffer()
         entry = query.messages[-1]
-        buffer.insert_at_cursor("\n\nVocê\n" + service.safe_text(entry["content"]) + "\n\nLz Intelligence\n")
+        if not self.rows:
+            buffer.set_text("")
+        buffer.insert(buffer.get_end_iter(), "\n\nVocê\n" + service.safe_text(entry["content"]) + "\n\nLz Intelligence\n")
 
         def work():
             try:

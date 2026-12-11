@@ -86,3 +86,13 @@
     background-color: #2c514f;
     color: #f1fcfb;
 }
+
+.lz-tool headerbar {
+    background: #182b34;
+    color: #edf5f6;
+    border-color: #304a53;
+}
+
+.lz-tool progressbar text {
+    color: #a9bec5;
+}

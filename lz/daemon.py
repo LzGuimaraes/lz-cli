@@ -1,10 +1,10 @@
 """Ações agendadas e cantos da sessão gráfica."""
 
-import os
 import subprocess
 import time
 from datetime import datetime
 
+from .backends import x11
 from .core import LzError, config, launch, read
 from .system import PROFILE_STATE, activate_profile, move_downloads, profile_off
 
@@ -83,11 +83,11 @@ def serve():
     from .cli import executable
     from .ui_base import GLib
     desktop = None
-    if os.environ.get("XDG_SESSION_TYPE") == "x11":
+    if x11():
         try:
             from .windows import Desktop
             desktop = Desktop()
-        except LzError:
+        except (LzError, ImportError, ValueError):
             pass
     preferences = config()
     chosen, began, triggered = None, 0, False

@@ -1,10 +1,10 @@
 """Gerenciamento de janelas pela interface EWMH do GNOME no X11."""
 
-import os
 import re
 import time
 from pathlib import Path
 
+from .backends import x11
 from .core import LzError, STATE, audit, config, launch, read, run, write
 
 
@@ -30,7 +30,7 @@ def geometry_for(region, area):
 
 class Desktop:
     def __init__(self):
-        if os.environ.get("XDG_SESSION_TYPE") != "x11":
+        if not x11():
             raise LzError("O controle global de janelas do Lz requer uma sessão GNOME X11.")
         import gi
         gi.require_version("Gtk", "3.0")

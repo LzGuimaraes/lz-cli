@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .backends import x11
 from .core import LzError, DATA
 from . import providers
 
@@ -53,7 +54,7 @@ def translate_explicitly(text, approved=False):
 
 
 def capture():
-    if os.environ.get("XDG_SESSION_TYPE") != "x11":
+    if not x11():
         raise LzError("A ferramenta nativa do GNOME abre com Print. O recorte Lz está disponível em X11.")
     from .ui_base import Gdk, Gtk, attach_style
     from PIL import Image

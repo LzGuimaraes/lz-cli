@@ -33,3 +33,17 @@ Arquivos de restauração anteriores da conta incluem caminhos, estados e config
 | Janelas, cantos e passagem circular | Implementações X11. Validação física da passagem incorporada ainda pendente | Indisponível. Use atalhos de janelas e workspaces do compositor | Pendente. KDE, Cinnamon, XFCE e Hyprland precisam de validação própria |
 
 A detecção de capacidades indica pré-requisitos e a família de backend. A coluna de evidências é o registro de validação.
+
+### Roteiro Wayland
+
+| Recurso | Via suportável | Alternativa atual |
+|---|---|---|
+| Gestão e restauração de janelas | Extensão GNOME para Mutter. KWin e Hyprland têm mecanismos próprios. Usar geometria e identidade da sessão atual | Atalhos do compositor e relançamento manual |
+| Passagem circular e arraste | A movimentação global do ponteiro e a transferência do arraste dependem do compositor | Ajustar a disposição dos monitores no GNOME |
+| Clipboard | O portal Clipboard está associado a sessões de Remote Desktop ou Input Capture. O acesso de um aplicativo GTK à seleção depende do compositor | Colar explicitamente no Lz |
+| Captura | Portal Screenshot para captura com consentimento definido pelo desktop | Print do GNOME |
+| Cantos | Hot corners do shell ou extensão com escopo do compositor | Ações nativas do ambiente |
+| Atalhos | Atalhos nativos GNOME e GlobalShortcuts quando implementado pelo backend do portal | Menu de aplicações e Control Center |
+| Terminal flutuante | Extensão ou integração do emulador de terminal com o compositor | Abrir o terminal pelo menu |
+
+Fontes de protocolo e limites [GlobalShortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html), [Clipboard](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Clipboard.html), [Remote Desktop](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) e [Screenshot](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html).
