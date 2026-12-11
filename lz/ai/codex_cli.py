@@ -17,7 +17,8 @@ ENV_KEYS = {"HOME", "PATH", "LANG", "LC_ALL", "CODEX_HOME", "XDG_RUNTIME_DIR",
             "SSL_CERT_FILE", "SSL_CERT_DIR"}
 DISABLED = ("shell_tool", "unified_exec", "shell_snapshot", "multi_agent",
             "apps", "browser_use", "browser_use_external", "skill_mcp_dependency_install", "hooks")
-CONFIG = ('model_provider="openai"', 'forced_login_method="chatgpt"', 'web_search="disabled"',
+AUTH_STORE = 'cli_auth_credentials_store="auto"'
+CONFIG = ('model_provider="openai"', AUTH_STORE, 'web_search="disabled"', 'check_for_update_on_startup=false',
           'project_doc_max_bytes=0', 'mcp_servers={}', 'history.persistence="none"',
           'approval_policy="never"', 'allow_login_shell=false')
 
@@ -49,11 +50,11 @@ def check():
 def status(check_binary=False):
     binary = check()
     try:
-        result = subprocess.run([binary, "login", "status"], env=environment(), timeout=10,
+        result = subprocess.run([binary, "login", "-c", AUTH_STORE, "status"], env=environment(), timeout=10,
                                 capture_output=True, text=True)
     except (OSError, subprocess.SubprocessError):
         raise LzError("Não foi possível conferir a autenticação do Codex CLI.") from None
-    if result.returncode or "chatgpt" not in (result.stdout + result.stderr).lower():
+    if result.returncode or "logged in using chatgpt" not in (result.stdout + result.stderr).lower():
         raise LzError("Entre com ChatGPT pelo comando oficial codex login.")
     return binary if check_binary else "Sessão ChatGPT detectada no Codex CLI."
 
@@ -127,7 +128,10 @@ def generate(model, instructions, messages, cancel, emit):
                         if kind == "item.completed" and item.get("type") == "agent_message":
                             emit(item.get("text", ""))
                         elif kind == "turn.completed":
-                            usage = event.get("usage", {})
+                            counts = event.get("usage")
+                            if isinstance(counts, dict):
+                                usage = {key: counts[key] for key in ("input_tokens", "cached_input_tokens",
+                                                                     "output_tokens") if type(counts.get(key)) is int}
                         elif kind in {"error", "turn.failed"}:
                             detail = str(event.get("message", "")) + str(event.get("error", {}))
                             if any(word in detail.lower() for word in ("usage limit", "rate limit", "429")):

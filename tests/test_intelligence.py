@@ -143,7 +143,7 @@ import sys
 argv = sys.argv[1:]
 if argv == ["exec", "--help"]:
     print("--ignore-user-config --ignore-rules --ephemeral --json")
-elif argv == ["login", "status"]:
+elif argv[0] == "login" and argv[-1] == "status":
     print("Logged in using ChatGPT")
 else:
     assert argv[-1] == "-"

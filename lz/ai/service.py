@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from threading import Lock
 
-from ..core import CONFIG, LzError, STATE, private_dir, read, write
+from ..core import CONFIG, LzError, STATE, private_dir, read, safe_text, write
 from . import PROVIDERS, TASKS, codex_cli, http_providers
 from .transport import Cancellation, ProviderError
 
@@ -65,10 +65,6 @@ def models(provider, cancel=None):
         return {"status": codex_cli.status(), "models": [], "limits": {}}
     rows, limits = http_providers.catalog(provider, cancel or Cancellation())
     return {"status": "Catálogo acessível", "models": rows, "limits": limits}
-
-
-def safe_text(value):
-    return "".join(ch if ch.isprintable() or ch in "\n\t" else "�" for ch in value)
 
 
 @dataclass(frozen=True)
