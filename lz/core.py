@@ -89,6 +89,10 @@ class LzError(Exception):
         self.status = status
 
 
+def safe_text(value):
+    return "".join(ch if ch.isprintable() or ch in "\n\t" else "�" for ch in value)
+
+
 def process_start_error(command, error):
     program = Path(command).name
     if isinstance(error, FileNotFoundError):
@@ -262,11 +266,11 @@ def unit(action, name):
     return run("systemctl", "--user", action, name)
 
 
-def launch(argv):
+def launch(argv, *, cwd=None):
     if not isinstance(argv, list) or not argv or not all(isinstance(arg, str) and "\0" not in arg for arg in argv):
         raise LzError("Configure um programa e seus argumentos em uma lista.")
     try:
-        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        return subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as exc:
         raise process_start_error(argv[0], exc) from exc
@@ -291,12 +295,7 @@ def store_block(source, start, end):
     return None
 
 
-def snapshot(label="manual", root=None):
-    target = root or STATE / "backups"
-    private_dir(target)
-    identity = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    folder = target / identity
-    private_dir(folder)
+def desktop_snapshot():
     settings = {}
     for prefix, names in KEYS.items():
         for name in names:
@@ -316,6 +315,16 @@ def snapshot(label="manual", root=None):
             value = run("dconf", "read", path + name, check=False).stdout.strip()
             if value:
                 settings[path + name] = value
+    return settings
+
+
+def snapshot(label="manual", root=None):
+    target = root or STATE / "backups"
+    private_dir(target)
+    identity = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    folder = target / identity
+    private_dir(folder)
+    settings = desktop_snapshot() if shutil.which("dconf") else {}
     files = []
     for name, source in LEGACY_FILES.items():
         if source.is_file() and not source.is_symlink():
@@ -354,6 +363,8 @@ def restore(identity, desktop=False):
         raise LzError("Formato de snapshot incompatível.")
     settings = data.get("settings", {})
     if desktop:
+        if settings and not shutil.which("dconf"):
+            raise LzError("Instale dconf para restaurar as preferências gráficas do snapshot.")
         if not isinstance(settings, dict) or any(
             not valid_setting(key) or (value is not None and not isinstance(value, str))
             for key, value in settings.items()

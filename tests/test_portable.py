@@ -126,3 +126,18 @@ assert not install.CONFIG_FILE.exists()
             result = subprocess.run([sys.executable, "-c", code], env=env,
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class DesktopProfile(unittest.TestCase):
+    def test_portable_appearance_rejects_paths_and_unknown_preferences(self):
+        from lz import appearance
+        with self.assertRaises(LzError):
+            appearance.validate({"org.gnome.desktop.interface": {"gtk-theme": "/tmp/untrusted"}})
+        with self.assertRaises(LzError):
+            appearance.validate({"org.gnome.desktop.interface": {"picture-uri": "file:///private"}})
+        expected = {"org.gnome.desktop.interface": {"color-scheme": "prefer-dark"}}
+        self.assertEqual(appearance.validate(expected), expected)
+        with patch.object(appearance, "settings_handles", return_value={}):
+            changes, warnings = appearance.preview(expected)
+        self.assertEqual(changes, [])
+        self.assertIn("color-scheme", warnings[0])

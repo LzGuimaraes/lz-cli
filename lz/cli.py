@@ -11,7 +11,7 @@ from pathlib import Path
 from . import CLI_NAME, __version__, clipboard, system
 from .backends import session, x11
 from .core import (LzError, DEFAULT, HOME, STATE, backups, config, export_json, import_config, read,
-                   require_feature, restore, run, save_config, snapshot, unit)
+                   require_feature, restore, run, safe_text, save_config, snapshot, unit)
 from .help_view import ArgumentParser
 
 
@@ -47,7 +47,7 @@ def change_feature(feature, enabled):
     unit("start" if enabled else "stop", FEATURES[feature])
 
 
-def parser():
+def parser(focused=None):
     root = ArgumentParser(prog=CLI_NAME, description="Ferramentas do desktop Lz")
     root.commands = []
     root.command_parsers = {}
@@ -72,8 +72,10 @@ def parser():
         item.add_argument("--no-apps", action="store_true", help="Aplicar somente preferências")
     add("launcher", "Abrir a central de comandos")
     add("gui", "Abrir o Lz Control Center")
-    from .ai.cli import register as register_ai
-    register_ai(add("ai", "Assistente Lz Intelligence"))
+    item = add("ai", "Assistente Lz Intelligence")
+    if focused in {None, "ai"}:
+        from .ai.cli import register as register_ai
+        register_ai(item)
     item = add("terminal", "Alternar o terminal flutuante")
     styling = item.add_mutually_exclusive_group()
     styling.add_argument("--style", action="store_true", help="Aplicar a aparência azul do Terminal")
@@ -111,13 +113,22 @@ def parser():
     item = add("uninstall", "Remover a instalação da conta")
     item.add_argument("--yes", action="store_true", help="Confirmar remoção")
     add("platform", "Detectar distribuição, desktop e capacidades")
-    from . import dev_center, smartsearch, versions
-    smartsearch.register(add("search", "Pesquisar nomes, conteúdo e metadados locais"))
-    versions.register(add("versions", "Guardar e recuperar versões de arquivos"))
-    dev_center.register(add("dev-center", "Consultar projetos e ferramentas de desenvolvimento"))
+    item = add("search", "Pesquisar nomes, conteúdo e metadados locais")
+    if focused in {None, "search"}:
+        from .smartsearch import register
+        register(item)
+    item = add("versions", "Guardar e recuperar versões de arquivos")
+    if focused in {None, "versions"}:
+        from .versions import register
+        register(item)
+    item = add("dev-center", "Consultar projetos e ferramentas de desenvolvimento")
+    if focused in {None, "dev-center"}:
+        from .dev_center import register
+        register(item)
     add("notes", "Abrir notas rápidas")
     item = add("export", "Exportar um perfil portátil")
     item.add_argument("path", type=Path, metavar="PERFIL.json")
+    item.add_argument("--desktop", action="store_true", help="Incluir ajustes portáteis do GNOME e do dock")
     item = add("import", "Revisar ou aplicar um perfil portátil")
     item.add_argument("path", type=Path, metavar="PERFIL.json")
     item.add_argument("--apply", action="store_true", help="Aplicar depois da prévia")
@@ -319,12 +330,11 @@ def dispatch(args):
         from .smartsearch import execute
         json_out(execute(args))
     elif op == "versions":
-        from .ai.service import safe_text
         from .versions import execute
         result = execute(args)
         if isinstance(result, str):
             print(safe_text(result))
-        else:
+        elif result is not None:
             json_out(result)
     elif op == "dev-center":
         from .dev_center import dispatch as dev_dispatch
@@ -361,7 +371,7 @@ def dispatch(args):
         uninstall()
     elif op == "export":
         from .portable import create
-        create(args.path)
+        create(args.path, args.desktop)
         print(args.path)
     elif op == "import":
         from .portable import apply, preview
@@ -496,9 +506,9 @@ def close_broken_stdout():
 
 
 def main(argv=None):
-    root = parser()
     argv = sys.argv[1:] if argv is None else argv
     command = next((value for value in argv if not value.startswith("-")), None)
+    root = parser(focused=command or "")
     root.context = root.command_parsers.get(command)
     args = None
     try:

@@ -5,6 +5,7 @@ import math
 import os
 from copy import deepcopy
 
+from . import appearance
 from .backends import x11
 from .core import DEFAULT, LzError, config, export_json, save_config, snapshot
 
@@ -63,15 +64,17 @@ def select(values, rules, path=(), *, strict):
     return result
 
 
-def create(path):
+def create(path, desktop=False):
     profile = {"format": "lz-profile", "version": 1, "settings": select(config(), FIELDS, strict=False)}
+    if desktop:
+        profile["desktop"] = appearance.export_values()
     try:
         export_json(path, profile)
     except FileExistsError:
         raise LzError("O destino já existe. Escolha outro arquivo para exportar.") from None
 
 
-def load(path):
+def read_profile(path):
     try:
         with path.open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
@@ -80,10 +83,15 @@ def load(path):
         profile = json.loads(raw)
     except (UnicodeError, ValueError, RecursionError):
         raise LzError("Perfil JSON inválido.") from None
-    if (not isinstance(profile, dict) or profile.keys() != {"format", "version", "settings"}
+    required = {"format", "version", "settings"}
+    if (not isinstance(profile, dict) or not required <= profile.keys() <= required | {"desktop"}
             or profile["format"] != "lz-profile" or type(profile["version"]) is not int or profile["version"] != 1):
         raise LzError("Formato de perfil portátil incompatível.")
-    return select(profile["settings"], FIELDS, strict=True)
+    return select(profile["settings"], FIELDS, strict=True), appearance.validate(profile.get("desktop", {}))
+
+
+def load(path):
+    return read_profile(path)[0]
 
 
 def diff(current, incoming, prefix=()):
@@ -96,8 +104,10 @@ def diff(current, incoming, prefix=()):
 
 
 def preview(path):
-    changes = list(diff(config(), load(path)))
-    warnings = []
+    incoming, desktop = read_profile(path)
+    changes = list(diff(config(), incoming))
+    desktop_changes, warnings = appearance.preview(desktop)
+    changes.extend(desktop_changes)
     if not x11() and any(
         key[0] in {"window_regions", "windows"} or key == ("features", "windows")
         for key, _, _ in changes
@@ -109,7 +119,11 @@ def preview(path):
 def apply(changes):
     current = config()
     settings = deepcopy(current)
+    desktop = []
     for path, before, after in changes:
+        if path[0] == "desktop":
+            desktop.append((path, before, after))
+            continue
         old, target = current, settings
         for part in path[:-1]:
             old, target = old[part], target[part]
@@ -117,5 +131,12 @@ def apply(changes):
             raise LzError("As preferências mudaram desde a prévia. Revise o perfil novamente.")
         target[path[-1]] = after
     backup = snapshot("antes de importar perfil portátil")
-    save_config(settings)
+    if settings != current:
+        save_config(settings)
+    try:
+        appearance.apply(desktop)
+    except BaseException:
+        if settings != current:
+            save_config(current)
+        raise
     return backup

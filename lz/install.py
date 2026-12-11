@@ -466,6 +466,7 @@ def install(source, relocate_from=None, *, progress=print):
     entry = APPLICATIONS / "lz-control.desktop"
     fresh_desktop = not old or old.get("mode", "full") != "full"
     starting_service = False
+    services_touched = False
     try:
         with recovery((BIN, entry, CONFIG_FILE, APP / "current", INSTALLATION,
                        *(UNITS / name for name in SERVICE_NAMES))), recover_shortcuts():
@@ -491,6 +492,7 @@ def install(source, relocate_from=None, *, progress=print):
                 if not enabled:
                     set_shortcuts_enabled(feature, False)
             progress("Aplicando os serviços de usuário…")
+            services_touched = True
             run("systemctl", "--user", "daemon-reload")
             if fresh_desktop:
                 starting_service = True
@@ -499,13 +501,18 @@ def install(source, relocate_from=None, *, progress=print):
                 for name in SERVICE_NAMES:
                     unit("try-restart", name)
     except BaseException:
-        if starting_service:
-            run("systemctl", "--user", "disable", "--now", "lz-desktop.service", check=False)
-        run("systemctl", "--user", "daemon-reload", check=False)
-        if not fresh_desktop:
-            for name in SERVICE_NAMES:
-                run("systemctl", "--user", "try-restart", name, check=False)
-        shutil.rmtree(APP / "releases" / candidate)
+        try:
+            if starting_service:
+                run("systemctl", "--user", "disable", "--now", "lz-desktop.service", check=False)
+            if services_touched:
+                run("systemctl", "--user", "daemon-reload", check=False)
+                if not fresh_desktop:
+                    for name in SERVICE_NAMES:
+                        run("systemctl", "--user", "try-restart", name, check=False)
+        except LzError:
+            pass
+        finally:
+            shutil.rmtree(APP / "releases" / candidate)
         raise
     audit("Lz instalado", revision=rev)
     progress("Lz instalado na conta da sessão gráfica.")

@@ -35,3 +35,5 @@ O modo mínimo instala a CLI na conta e deixa a integração gráfica para a ins
 Para importar preferências entre máquinas, use `lz export Lz.json`, copie o arquivo, revise com `lz import Lz.json` e aplique com `lz import Lz.json --apply`. Confira os itens de aparência e sessão no [inventário](PHASE2.md).
 
 Para abrir o instalador gráfico, execute `/usr/bin/python3 -m lz install --gui`. Ele também oferece uma instalação gráfica sem serviços da sessão, equivalente a `lz install --graphical`. Ao selecionar o tema Lz, o instalador verifica a extensão User Themes e salva a configuração anterior para recuperação.
+
+Use `lz export --desktop Lz.json` para incluir opções admitidas de cores, tema, ícones, workspaces e dock do GNOME. Na importação, esquemas ausentes e valores indisponíveis aparecem no relatório. Para reverter ajustes gráficos importados, use o snapshot indicado com `lz restore ID --desktop`.
