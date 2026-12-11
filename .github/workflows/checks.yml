@@ -1,0 +1,38 @@
+name: Lz checks
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.system }}
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install test dependencies on the runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-psutil python3-gi python3-pil gir1.2-gtk-3.0 gir1.2-wnck-3.0 dconf-cli
+      - name: Run offline regression tests
+        run: |
+          /usr/bin/python3 -m compileall -q lz scripts
+          /usr/bin/python3 -m unittest discover -s tests -v
+          /usr/bin/python3 -m lz install --check --minimal
+      - name: Build and inspect local artifacts
+        run: |
+          /usr/bin/python3 scripts/build-release.py "$RUNNER_TEMP/lz-release"
+          cd "$RUNNER_TEMP/lz-release"
+          sha256sum -c SHA256SUMS
+          dpkg-deb --info ./*.deb
+          tar -tzf ./*.tar.gz

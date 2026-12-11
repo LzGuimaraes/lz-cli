@@ -2,20 +2,21 @@
 
 | Recurso | Implementação e limites |
 |---|---|
-| Comandos e pesquisa | Aplicações, nomes de arquivos, cálculos, configurações, projetos, comandos nomeados, clipboard, perfis e processos com confirmação |
+| Comandos e pesquisa | Aplicações, arquivos, cálculos e comandos nomeados. Busca de conteúdo por demanda, com filtros locais e exclusões |
+| Produtividade local | Notas Markdown, versões de arquivos e Dev Center com projetos Git e inspeção de recursos locais |
 | Janelas | EWMH em X11, regiões configuráveis, layouts, modo acima das janelas e restauração de geometria |
 | Workspaces por monitor | O GNOME oferece workspaces no primário ou sincronizados. Independência por monitor exige outro modelo de compositor |
 | Clipboard | Histórico X11, transformações, itens fixos e retenção. Wayland fica sem captura global |
 | Terminal | Perfil dedicado ao terminal flutuante, transparência e sessão preservada por minimização |
 | Captura | Recorte e anotações em X11. OCR conforme a presença do motor e dos modelos. Em Wayland, o GNOME disponibiliza recorte via Print |
-| Tradução e IA | Contrato de tradução com consentimento. Sem provedor configurado |
+| Tradução e IA | Contrato legado de tradução e Lz Intelligence com cinco adaptadores. Ativação e revisão explícita por consulta |
 | Flutuantes | Posicionamento e restauração de uma janela real. Limites mínimos e redimensionamento dependem da aplicação |
 | Cantos | Permanência em uma pequena região interna. A borda extrema segue disponível para o cursor circular do X11 |
 | Áudio | PipeWire e WirePlumber. Volume de fluxos ativos, saída preferida, roteamento e perfis por dispositivo |
 | Downloads | Simulação, classificação, duplicados por SHA-256, organização e desfazer. Rotina automática opcional |
 | Sessão | Registra janela, monitor, estado e workspace quando acessível. A restauração reutiliza workspaces ainda disponíveis. Recuperação do conteúdo interno depende do aplicativo |
 | Diagnóstico | Métricas da máquina e SMART já publicado pelo UDisks. Leitura adicional depende da ferramenta e da permissão do dispositivo |
-| Backups | Snapshots de chaves e arquivos Lz, importação e exportação JSON e rollback de versão local |
+| Backups | Snapshots privados, perfis portáteis com campos admitidos e rollback de versão local |
 
 ## Compatibilidade
 
@@ -32,3 +33,5 @@ O Lz foi projetado para GNOME X11. Painel, CLI, busca, perfis e áudio usam APIs
 - PipeWire listou quatro saídas e aceitou ajuste de volume e roteamento de um fluxo silencioso.
 - Busca amostrada por nome em aproximadamente 22 ms. Amostra de métricas em cerca de 130 ms. Os tempos dependem da carga e do conjunto de arquivos.
 - Testes automatizados de cálculo, busca, retenção, filtros, layout, Downloads, recuperação e consentimento estão em tests.
+
+A [Fase 2](PHASE2.md) distingue evidências, experimentos e pendências por ambiente.

@@ -47,3 +47,24 @@ A detecção de capacidades indica pré-requisitos e a família de backend. A co
 | Terminal flutuante | Extensão ou integração do emulador de terminal com o compositor | Abrir o terminal pelo menu |
 
 Fontes de protocolo e limites [GlobalShortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html), [Clipboard](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Clipboard.html), [Remote Desktop](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) e [Screenshot](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html).
+
+## Experimentos
+
+| Proposta | Viabilidade e alternativa |
+|---|---|
+| Workspaces independentes por monitor | GNOME oferece primário ou sincronizados. A independência exige um compositor com modelo adequado. Use perfis de sessão por contexto no Lz |
+| Explorador próprio | Possível com GTK/GIO, com custo considerável de acessibilidade, volumes, permissões e operações de arquivos. A central abre o gerenciador atual |
+| Barra de menus global | Depende de exportação de menus por cada aplicação e integração de shell. As aplicações GTK e de outras toolkits têm coberturas diferentes |
+| Picture-in-Picture avançado | No X11 o Lz reposiciona janelas reais. Em Wayland, priorize o recurso do aplicativo ou do compositor. Conteúdo protegido permanece sob controle do aplicativo |
+| Voz local | Modelos pequenos de reconhecimento e síntese são candidatos. Medir latência em CPU e usar acionamento pressionado, com captura consentida |
+| Automação por linguagem natural | A saída textual pode propor ações. Execução futura exige argumentos estruturados, operações permitidas e uma autorização humana por mudança |
+| Tela de login e inicialização | GDM e Plymouth atuam fora da conta. Temas exigem avaliação em VM, privilégios e um caminho de recuperação próprio |
+| Componentes gráficos próprios | Incluir componentes GTK pequenos após medir a experiência. Conservar atalhos nativos, preferência por teclado e acessibilidade |
+| ISO Ubuntu personalizada | Depende de pipeline de imagem, atualização, assinatura e distribuição. Um perfil verificável com instalador por conta é a via inicial |
+
+## Comandos de validação
+
+- `/usr/bin/python3 -m unittest discover -s tests -v` cobre regressão, autorização, falhas de provedor, perfil portátil, versões, notas e a recuperação após uma falha de instalação.
+- `/usr/bin/python3 scripts/benchmark.py --baseline DIRETÓRIO` alterna as execuções da CLI com um checkout de referência. Exibe medianas de tempo e RSS de pico, e mede o tamanho do código e dos assets de runtime.
+- `PYTHONPATH=. /usr/bin/python3 tests/gtk_smoke.py` usa HOME temporário e GSettings em memória. Execute em uma tela de testes. O smoke test mede o mapeamento, CPU durante 2,5 s em repouso, RSS da sequência e a variação de RSS após reabrir o Control Center 12 vezes. A variação inclui caches do GTK e do alocador.
+- `/usr/bin/python3 scripts/build-release.py DIRETÓRIO` gera e permite inspecionar os dois instaladores localmente. O workflow inclui Ubuntu 24.04 e 26.04 como ambientes-alvo de CI. A execução da CI depende do repositório remoto. [Imagens dos runners](https://github.com/actions/runner-images)

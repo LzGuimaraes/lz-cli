@@ -1,5 +1,12 @@
 # Alterações
 
+## 0.2.0 em preparação
+
+- Perfis portáteis e instalador GTK com modos mínimo, gráfico e completo.
+- Lz Intelligence com Codex CLI, Groq, Gemini, Ollama e OpenRouter, com ativação e revisão do envio.
+- Busca local de conteúdo, versões de arquivos, notas, Dev Center e adaptação de layouts a monitores diferentes.
+- Preparação local de pacote Debian e arquivo genérico com verificação SHA-256.
+
 ## Refinamento do Terminal Lz
 
 - Controles circulares com ícones de hover e foco, margens de 18 px e paleta consistente.

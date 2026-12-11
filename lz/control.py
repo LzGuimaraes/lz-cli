@@ -78,10 +78,19 @@ class Control(Gtk.Window):
         base.pack_end(footer, False, False, 0)
         self.add(base)
         self.connect("size-allocate", self.responsive)
-        self.connect("destroy", lambda *_: Gtk.main_quit() if Gtk.main_level() else None)
+        self.connect("destroy", self.close)
         self.connect("delete-event", lambda *_: False)
-        GLib.timeout_add_seconds(2, self.refresh_metrics)
-        GLib.idle_add(self.refresh_metrics_once)
+        self.closed = False
+        self.metrics_timer = GLib.timeout_add_seconds(2, self.refresh_metrics)
+        self.metrics_idle = GLib.idle_add(self.refresh_metrics_once)
+
+    def close(self, *_):
+        self.closed = True
+        for source in (self.metrics_timer, self.metrics_idle, self.resize_idle):
+            if source:
+                GLib.source_remove(source)
+        if Gtk.main_level():
+            Gtk.main_quit()
 
     def responsive(self, _, rect):
         narrow = rect.width < 790
@@ -155,11 +164,14 @@ class Control(Gtk.Window):
         return box
 
     def refresh_metrics_once(self):
+        self.metrics_idle = 0
         self.refresh_metrics()
         return False
 
     def refresh_metrics(self):
         def update(data):
+            if self.closed:
+                return False
             self.values["cpu"].set_text(f"{data['cpu']:g}%")
             self.values["memory"].set_text(system.gib(data["memory_used"]))
             self.values["disk"].set_text(system.gib(data["disk_free"]))

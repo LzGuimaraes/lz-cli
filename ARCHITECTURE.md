@@ -20,3 +20,7 @@ O instalador aponta o executável para uma versão em releases. O rollback alter
 ## Integrações
 
 A tradução tem contrato por argumentos e entrada/saída padrão em provider.translation. O contrato legado em providers.py continua disponível. O pacote ai usa as mesmas fronteiras de consentimento com adaptadores de texto para cinco provedores, configuração separada, credenciais no Secret Service e uma janela GTK com revisão e cancelamento. Respostas permanecem texto.
+
+## Portabilidade e distribuição
+
+`backends` escolhe a família da sessão e protege operações X11. `platform_info.py` faz a sondagem de dependências e apresenta as capacidades previstas. `installer_ui.py` chama o mesmo instalador usado pela CLI. O build Debian e o tarball usam arquivos da revisão Git escolhida. [Distribuição](DISTRIBUTION.md)

@@ -39,4 +39,6 @@ Os erros são encaminhados para stderr. A saída de dados continua em stdout, in
 
 O [Lz Intelligence](INTELLIGENCE.md) oferece assistência textual com ativação opcional e prévia antes do envio.
 
+Consulte também as [ferramentas de produtividade](PRODUCTIVITY.md), a [matriz da Fase 2](PHASE2.md) e a [preparação de distribuição](DISTRIBUTION.md).
+
 Leia [instalação](INSTALL.md), [arquitetura](ARCHITECTURE.md), [recuperação](RECOVERY.md), [segurança](SECURITY.md) e [estado dos recursos](ROADMAP.md).

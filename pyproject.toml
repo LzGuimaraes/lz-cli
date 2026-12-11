@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lz-cli"
-version = "0.1.2"
+version = "0.2.0"
 description = "Ferramentas locais para o desktop GNOME"
 requires-python = ">=3.11"
 
@@ -13,3 +13,6 @@ lz = "lz.cli:main"
 
 [tool.setuptools.package-data]
 lz = ["*.css", "*.zsh", "*.service"]
+
+[tool.setuptools.packages.find]
+include = ["lz", "lz.*"]

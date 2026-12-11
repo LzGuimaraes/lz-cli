@@ -96,3 +96,13 @@
 .lz-tool progressbar text {
     color: #a9bec5;
 }
+
+.lz-tool headerbar button.titlebutton {
+    color: #d5e5e9;
+}
+
+.lz-tool button.suggested-action:disabled {
+    background: #20353d;
+    color: #a0b6bd;
+    border-color: #38515a;
+}
