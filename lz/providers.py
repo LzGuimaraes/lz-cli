@@ -23,11 +23,15 @@ def configured(capability):
     return argv
 
 
+def require_approval(approved):
+    if not approved:
+        raise LzError("Confirme o envio deste texto ao provedor.")
+
+
 def request(capability, text, *, approved=False):
     if capability not in CAPABILITIES:
         raise LzError("Capacidade desconhecida.")
-    if not approved:
-        raise LzError("Confirme o envio deste texto ao provedor.")
+    require_approval(approved)
     argv = configured(capability)
     if not argv:
         raise LzError("Configure o comando do provedor antes de usar esta operação.")

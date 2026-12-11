@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from threading import Lock
 
 from ..core import CONFIG, LzError, STATE, private_dir, read, safe_text, write
+from ..providers import require_approval
 from . import PROVIDERS, TASKS, codex_cli, http_providers
 from .transport import Cancellation, ProviderError
 
@@ -110,8 +111,7 @@ def prepare(task, text, *, provider=None, model=None, prior=(), allow_paid=False
 
 
 def send(query, *, approved=False, cancel=None, on_text=None):
-    if not approved:
-        raise LzError("Revise e confirme o envio antes de consultar o provedor.")
+    require_approval(approved)
     prefs = require_provider(query.provider)
     if query.provider == "openrouter" and prefs["strict_router"] and not query.strict_router:
         raise LzError("A política de privacidade mudou. Revise a consulta novamente.")
